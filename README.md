@@ -1,5 +1,5 @@
 # CV Pipeline: полная коллекция Docker-контейнеров для Computer Vision
-48 Docker-контейнеров для Computer Vision. В коллекцию попадает модель, только если и код, и веса, которые скачивает контейнер, разрешают коммерческую разработку без раскрытия своего кода: MIT или Apache 2.0. Два исключения названы в таблице лицензий: SDXL (CreativeML Open RAIL++-M, коммерция с запретом вредоносного контента) и TensorRT (бесплатная лицензия NVIDIA, только GPU NVIDIA). Большинство контейнеров обучает модель на своих данных и отдаёт ONNX. Florence-2, MM-Grounding-DINO, SAM 2 и SigLIP 2 запускают готовые веса и не требуют своего списка классов. MMRotate стартует с готовых весов OpenMMLab на повёрнутых рамках DOTA и дообучается на свои классы, если задан TRAIN_CONFIG. MM-Grounding-DINO дообучается так же.
+49 Docker-контейнеров для Computer Vision. В коллекцию попадает модель, только если и код, и веса, которые скачивает контейнер, разрешают коммерческую разработку без раскрытия своего кода: MIT или Apache 2.0. Два исключения названы в таблице лицензий: SDXL (CreativeML Open RAIL++-M, коммерция с запретом вредоносного контента) и TensorRT (бесплатная лицензия NVIDIA, только GPU NVIDIA). Большинство контейнеров обучает модель на своих данных и отдаёт ONNX. Florence-2, MM-Grounding-DINO, SAM 2 и SigLIP 2 запускают готовые веса и не требуют своего списка классов. MMRotate стартует с готовых весов OpenMMLab на повёрнутых рамках DOTA и дообучается на свои классы, если задан TRAIN_CONFIG. MM-Grounding-DINO дообучается так же.
 
 ## Содержание
 
@@ -35,7 +35,7 @@
 | Медицинский объём DICOM или NIfTI | `my_segmentators/monai_docker` | Apache 2.0 | 3D-сегментация. Для обычного промышленного 2D не нужен. |
 | Подпись кадра, OCR, детекция и grounding одним промптом | `my_vlm/florence2_docker` | MIT | Florence-2. Один чекпоинт на несколько задач, свой список классов не обязателен. |
 | Текст документа целиком, без схемы детектор плюс распознаватель | `my_recognizers/lightonocr_docker`, затем `my_vlm/florence2_docker` | Apache 2.0 / MIT | LightOnOCR сильнее на страницах документов. Florence-2 проще, если вместе с текстом нужны рамки. |
-| Промышленный OCR, много языков, дальше ONNX | `my_recognizers/paddleocr_docker` | Apache 2.0 | Классический детектор текста плюс распознаватель. |
+| Промышленный OCR, много языков, дальше ONNX | `my_recognizers/paddleocr_docker`, `my_recognizers/rapidocr_docker` | Apache 2.0 | Один и тот же пайплайн: детектор текста плюс распознаватель. PaddleOCR учит и экспортирует. RapidOCR сразу считает на готовых ONNX из `weights/rapidocr`. |
 | Свой CRNN, SAR, модульный OCR | `my_recognizers/mmocr_docker` | Apache 2.0 | Тот же конструктор, что у MMDetection, но для текста. |
 | Класс по папкам с примерами | `my_classification_anomaly_detection/timm_docker` | Apache 2.0 | Быстрый прототип на 800+ архитектурах. |
 | Класс по названию, без обучающих картинок | `my_vlm/siglip2_docker` | Apache 2.0 | SigLIP 2 сравнивает кадр с текстовыми метками. |
@@ -124,20 +124,20 @@ docker run --rm --gpus all --shm-size=8g \
   siglip2
 ```
 
-Веса качаются при первом запуске в примонтированный `/workspace/weights`, чтобы следующая сборка образа их не тянула заново.
+Веса качаются при первом запуске в примонтированный `/workspace/weights`, чтобы следующая сборка образа их не тянула заново. Исключение — RapidOCR: 42 файла ONNX уже лежат в `weights/rapidocr` и подключены через Git LFS, контейнер их не скачивает.
 
 ## Быстрый обзор
 | Папка | Задача | Контейнеров | Ключевые модели |
 | --- | --- | --- | --- |
 | `my_detectors` | Детекция объектов (2D, 3D, текст, угол) | 11 | YOLOv9, RF-DETR, D-FINE, MMDet, MMDet3D, Faster/Cascade/Double Head, MM-Grounding-DINO, MMRotate |
 | `my_segmentators` | Семантическая, instance и маска по подсказке | 8 | DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, Mask R-CNN, MONAI, SAM 2 |
-| `my_recognizers` | Распознавание текста (OCR) | 3 | LightOnOCR, PaddleOCR, MMOCR |
+| `my_recognizers` | Распознавание текста (OCR) | 4 | LightOnOCR, PaddleOCR, RapidOCR, MMOCR |
 | `my_classification_...` | Классификация, anomaly detection, GAN | 5 | timm, MMPretrain, Anomalib, PatchCore, BigGAN |
 | `my_tracking_pose_...` | Трекинг, pose, keypoints | 6 | ByteTrack, MMTracking, MMPose, RTMPose, (MMPose, Detectron2)-Keypoint |
 | `my_depth_estimation...` | Depth, restoration, face, docs, видео, генерация | 12 | Depth Anything V2, MiDaS, Real-ESRGAN, MMagic, UniFace, RetinaFace LayoutParser, Table Transformer, MMAction2, VideoMAE, FLUX.2[klein4B] SDXL |
 | `my_vlm` | Промпт по кадру и поиск похожего | 2 | Florence-2, SigLIP 2 |
 | `my_optimization` | Оптимизация инференса | 1 | TensorRT 10.x |
-Итого: 48 контейнеров. Имя файла образа совпадает с аргументом `-f`, расширения нет: `docker build -f yolov9_docker`.
+Итого: 49 контейнеров. Имя файла образа совпадает с аргументом `-f`, расширения нет: `docker build -f yolov9_docker`.
 
 ## Структура репозитория
 ```text
@@ -170,6 +170,7 @@ docker run --rm --gpus all --shm-size=8g \
 ├── my_recognizers/
 │   ├── lightonocr_docker
 │   ├── paddleocr_docker
+│   ├── rapidocr_docker
 │   ├── mmocr_docker
 │   └── README.md
 │
@@ -213,6 +214,9 @@ docker run --rm --gpus all --shm-size=8g \
 ├── my_optimization/
 │   ├── tensorrt_docker
 │   └── README.md
+│
+├── weights/
+│   └── rapidocr/              # ONNX PP-OCRv4, v5 и v6, Git LFS
 │
 └── README.md                # этот файл
 ```
@@ -286,12 +290,14 @@ SAM 2 (Apache 2.0) — маска по точке, рамке или видео,
 
 - LightOnOCR-2-1B (Apache 2.0) — end-to-end VLM, SOTA на OlmOCR-Bench.
 - PaddleOCR (Apache 2.0) — традиционный toolkit (детектор + распознаватель), 80+ языков.
+- RapidOCR (Apache 2.0) — тот же пайплайн на ONNX Runtime, веса лежат в `weights/rapidocr`.
 - MMOCR (Apache 2.0) — модульный конструктор (CRNN/SAR/SEG), word-level метрики.
 
 **Когда выбирать**
 
 - End-to-end документы → LightOnOCR.
-- Промышленный OCR с ONNX → PaddleOCR.
+- Промышленный OCR, обучение и экспорт → PaddleOCR.
+- Промышленный OCR на готовых ONNX → RapidOCR.
 - Модульность, CRNN → MMOCR.
 
 ### my_classification_anomaly_detection — классификация, аномалии, GAN
@@ -489,11 +495,11 @@ docker run -it --rm --gpus all --shm-size=8g \
 Уже отклонены по этому правилу: Ultralytics YOLO и его OBB (AGPL-3.0), YOLO-World (GPL-3.0), веса InsightFace и SuperPoint (non-commercial), DUSt3R и исходный 3D Gaussian Splatting (non-commercial), FLUX.1-dev и FLUX.2 9B (non-commercial), файл весов IDEA-Research `groundingdino_swint_ogc.pth` (код Apache 2.0, на веса автор не дал подтверждения). Открытый аналог последнего — MM-Grounding-DINO.
 
 ## Лицензии
-Все 48 контейнеров — commercial-clean. Можно использовать в закрытых коммерческих продуктах без раскрытия кода.
+Все 49 контейнеров — commercial-clean. Можно использовать в закрытых коммерческих продуктах без раскрытия кода.
 
 | Тип лицензии | Модели |
 | --- | --- |
 | **MIT** | YOLOv9, ByteTrack, MiDaS, UniFace, RetinaFace, Table Transformer, BigGAN, Florence-2 |
-| **Apache 2.0** | RF-DETR, D-FINE, MMDetection, MMDetection3D, Detectron2 (все), Double Head, DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, MONAI, LightOnOCR, PaddleOCR, MMOCR, timm, MMPretrain, Anomalib, PatchCore, MMTracking, MMPose, RTMPose, Depth Anything V2, Real-ESRGAN, MMagic, LayoutParser, MMAction2, VideoMAE, FLUX.2 [klein] 4B, MM-Grounding-DINO, MMRotate, SAM 2, SigLIP 2 |
+| **Apache 2.0** | RF-DETR, D-FINE, MMDetection, MMDetection3D, Detectron2 (все), Double Head, DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, MONAI, LightOnOCR, PaddleOCR, RapidOCR, MMOCR, timm, MMPretrain, Anomalib, PatchCore, MMTracking, MMPose, RTMPose, Depth Anything V2, Real-ESRGAN, MMagic, LayoutParser, MMAction2, VideoMAE, FLUX.2 [klein] 4B, MM-Grounding-DINO, MMRotate, SAM 2, SigLIP 2 |
 | **CreativeML Open RAIL++-M** | Stable Diffusion XL (коммерчески разрешена с ограничениями) |
 | **NVIDIA SLA** | TensorRT (бесплатно, только для NVIDIA GPU) |

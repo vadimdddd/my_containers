@@ -1,10 +1,11 @@
-# CV OCR Pipeline: LightOnOCR / PaddleOCR / MMOCR
+# CV OCR Pipeline: LightOnOCR / PaddleOCR / RapidOCR / MMOCR
 
-Три Docker-контейнера для задач распознавания текста с **permissive-лицензиями**.
+Четыре Docker-контейнера для задач распознавания текста с **permissive-лицензиями**.
 
 **Важное деление:**
 - **LightOnOCR-2-1B** — end-to-end VLM. На вход картинка, на выход текст.
-- **PaddleOCR** — традиционный пайплайн (детектор + распознаватель).
+- **PaddleOCR** — традиционный пайплайн (детектор + распознаватель), со своим обучением.
+- **RapidOCR** — тот же пайплайн на ONNX Runtime. Веса уже лежат в `weights/rapidocr`, контейнер их не скачивает.
 - **MMOCR** — модульный конструктор (как MMDetection/MMSegmentation).
 
 ---
@@ -14,6 +15,7 @@
 - [Обзор моделей](#обзор-моделей)
 - [LightOnOCR-2-1B](#lightonocr-2-1b)
 - [PaddleOCR](#paddleocr)
+- [RapidOCR](#rapidocr)
 - [MMOCR](#mmocr)
 - [Какую модель выбирать](#какую-модель-выбирать)
 - [Лицензии](#лицензии)
@@ -26,6 +28,7 @@
 |---|---|---|---|---|
 | **LightOnOCR-2-1B** | VLM | Apache 2.0 | 1B | End-to-end |
 | **PaddleOCR** | Toolkit | Apache 2.0 | ~100MB | Детектор + распознаватель |
+| **RapidOCR** | ONNX Runtime | Apache 2.0 | PP-OCRv4/v5/v6 | Тот же пайплайн без Paddle |
 | **MMOCR** | Toolkit | Apache 2.0 | ~100MB | Модульный конструктор |
 
 ---
@@ -108,6 +111,24 @@ docker run -it --rm --gpus all --shm-size=8g \
     paddleocr
 ```
 
+## RapidOCR
+
+**Лицензия:** Apache 2.0. Код RapidAI и ONNX-веса, снятые с PaddleOCR, тоже Apache 2.0.
+
+**Что это:** детектор текста, классификатор угла и распознаватель. Считает через ONNX Runtime, поэтому образ легче PaddleOCR и не тянет веса при запуске. По умолчанию PP-OCRv6 small. Другие языки и размеры лежат рядом в `weights/rapidocr` и выбираются переменными `DET_MODEL`, `REC_MODEL`, `CLS_MODEL`.
+
+```bash
+cd my_recognizers
+docker build -f rapidocr_docker -t rapidocr .
+docker run --rm --gpus all \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/my_containers/weights:/workspace/weights \
+  rapidocr
+```
+
+Текст и рамки пишутся в `/workspace/runs/rapidocr/rapidocr.json`. Без GPU: `-e USE_CUDA=0`.
+
 ## MMOCR
 Лицензия: Apache 2.0.
 
@@ -155,7 +176,8 @@ docker run -it --rm --gpus all --shm-size=8g \
 | Задача | Рекомендация |
 | --- | --- |
 | End-to-end OCR документов | LightOnOCR-2-1B |
-| Промышленный OCR с ONNX | PaddleOCR |
+| Промышленный OCR, обучение | PaddleOCR |
+| Промышленный OCR на готовых ONNX | RapidOCR |
 | Модульность, CRNN, SAR, SEG | MMOCR |
 | Мультиязычные документы | LightOnOCR или PaddleOCR |
 | Файн-тюнинг на кастомные данные | MMOCR (проще), LightOnOCR (LoRA) |
@@ -166,5 +188,6 @@ docker run -it --rm --gpus all --shm-size=8g \
 | --- | --- | --- |
 | LightOnOCR-2-1B | Apache 2.0 | ✅ Да |
 | PaddleOCR | Apache 2.0 | ✅ Да |
+| RapidOCR | Apache 2.0 | ✅ Да |
 | MMOCR | Apache 2.0 | ✅ Да |
-Все три контейнера можно использовать в закрытых коммерческих продуктах.
+Все четыре контейнера можно использовать в закрытых коммерческих продуктах.

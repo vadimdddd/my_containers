@@ -1,0 +1,84 @@
+# =============================================================================
+# rapidocr_docker
+# RapidOCR (Apache 2.0). ONNX detection + recognition, same pipeline as
+# PaddleOCR, without the Paddle runtime. Weights are mounted from
+# /workspace/weights/rapidocr and are not downloaded at runtime.
+# =============================================================================
+
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN pip install --no-cache-dir rapidocr onnxruntime-gpu opencv-python-headless
+
+ENV DET_MODEL=/workspace/weights/rapidocr/PP-OCRv6/det/PP-OCRv6_det_small.onnx \
+    REC_MODEL=/workspace/weights/rapidocr/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx \
+    CLS_MODEL=/workspace/weights/rapidocr/PP-OCRv4/cls/ch_ppocr_mobile_v2.0_cls_mobile.onnx \
+    USE_CUDA=1 \
+    INPUT=/workspace/images \
+    OUTPUT=/workspace/runs/rapidocr
+
+RUN mkdir -p /workspace/images /workspace/runs /workspace/weights/rapidocr
+
+COPY <<'PYTHON' /workspace/inference.py
+"""RapidOCR inference. Code and ONNX weights: Apache 2.0."""
+import json
+import os
+from pathlib import Path
+
+from rapidocr import RapidOCR
+
+
+def list_images(path: Path):
+    if path.is_file():
+        return [path]
+    exts = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+    return sorted(p for p in path.rglob("*") if p.suffix.lower() in exts)
+
+
+def as_list(value):
+    if value is None:
+        return []
+    if hasattr(value, "tolist"):
+        return value.tolist()
+    return list(value)
+
+
+def main():
+    use_cuda = os.environ.get("USE_CUDA", "1") == "1"
+    engine = RapidOCR(params={
+        "Det.model_path": os.environ["DET_MODEL"],
+        "Rec.model_path": os.environ["REC_MODEL"],
+        "Cls.model_path": os.environ["CLS_MODEL"],
+        "EngineConfig.onnxruntime.use_cuda": use_cuda,
+    })
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/rapidocr"))
+    out.mkdir(parents=True, exist_ok=True)
+    images = list_images(src)
+    if not images:
+        raise SystemExit(f"no images in {src}")
+
+    records = []
+    for image in images:
+        result = engine(str(image))
+        records.append({
+            "image": image.name,
+            "txts": as_list(getattr(result, "txts", None)),
+            "scores": [float(s) for s in as_list(getattr(result, "scores", None))],
+            "boxes": as_list(getattr(result, "boxes", None)),
+        })
+    dest = out / "rapidocr.json"
+    dest.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[OK] {len(records)} images -> {dest}")
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/inference.py"]
