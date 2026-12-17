@@ -51,7 +51,7 @@ ONNX 1.15+.
 Структура проекта
 text
 .
-├── tensorrt_docker.dockerfile   # TensorRT 10.x
+├── tensorrt_docker   # TensorRT 10.x
 ├── README.md
 │
 ├── onnx/                        # монтируется → /workspace/onnx (входные ONNX)
@@ -59,7 +59,7 @@ text
 └── logs/                        # монтируется → /workspace/logs (логи)
 Сборка и запуск
 bash
-docker build -f tensorrt_docker.dockerfile -t tensorrt-opt .
+docker build -f tensorrt_docker -t tensorrt-opt .
 
 # Сборка engine (FP16)
 docker run -it --rm --gpus all --shm-size=8g \

@@ -16,7 +16,7 @@ timm
 Docker:
 
 bash
-docker build -f timm_docker.dockerfile -t timm-cls .
+docker build -f timm_docker -t timm-cls .
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/runs:/workspace/runs \
@@ -32,7 +32,7 @@ MMPretrain
 Docker:
 
 bash
-docker build -f mmpretrain_docker.dockerfile -t mmpretrain .
+docker build -f mmpretrain_docker -t mmpretrain .
 docker run ... -e CONFIG=configs/resnet/resnet50_8xb32_in1k.py mmpretrain
 Когда выбирать: если ты уже в OpenMMLab, нужна модульность.
 
@@ -50,7 +50,7 @@ Robust к domain shift.
 Docker:
 
 bash
-docker build -f anomalib_docker.dockerfile -t anomalib .
+docker build -f anomalib_docker -t anomalib .
 docker run ... -e ANOMALIB_MODEL=Patchcore -e CATEGORY=default anomalib
 Когда выбирать: промышленный контроль качества, дефекты редки, разметка сложна.
 
@@ -72,7 +72,7 @@ Anomaly score = max distance до nearest neighbour.
 Docker:
 
 bash
-docker build -f patchcore_docker.dockerfile -t patchcore .
+docker build -f patchcore_docker -t patchcore .
 docker run ... patchcore
 Когда выбирать: нужна кастомизация алгоритма.
 
@@ -96,7 +96,7 @@ PSNR 28.12 (против 22.15).
 Docker:
 
 bash
-docker build -f biggan_docker.dockerfile -t biggan .
+docker build -f biggan_docker -t biggan .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/runs:/workspace/runs \

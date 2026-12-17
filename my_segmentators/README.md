@@ -101,13 +101,13 @@ text
 
 ## Структура проекта
 .
-├── deeplabv3plus_docker.dockerfile # DeepLabV3+ (Apache 2.0)
-├── unet_docker.dockerfile # U-Net (Apache 2.0)
-├── segformer_docker.dockerfile # SegFormer (Apache 2.0)
-├── pidnet_docker.dockerfile # PIDNet (Apache 2.0)
-├── mask2former_docker.dockerfile # Mask2Former (Apache 2.0)
-├── detectron2_maskrcnn_docker.dockerfile # Mask R-CNN (Apache 2.0)
-├── monai_docker.dockerfile # MONAI (Apache 2.0)
+├── deeplabv3plus_docker # DeepLabV3+ (Apache 2.0)
+├── unet_docker # U-Net (Apache 2.0)
+├── segformer_docker # SegFormer (Apache 2.0)
+├── pidnet_docker # PIDNet (Apache 2.0)
+├── mask2former_docker # Mask2Former (Apache 2.0)
+├── detectron2_maskrcnn_docker # Mask R-CNN (Apache 2.0)
+├── monai_docker # MONAI (Apache 2.0)
 ├── README.md
 │
 ├── datasets/ # монтируется → /workspace/datasets
@@ -218,7 +218,7 @@ DeepLabV3+ — это классика semantic segmentation. Encoder извле
 
 Сборка и запуск
 bash
-docker build -f deeplabv3plus_docker.dockerfile -t deeplabv3plus .
+docker build -f deeplabv3plus_docker -t deeplabv3plus .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -252,7 +252,7 @@ U-Net — самая лёгкая из semantic-сегментаторов. Кл
 
 Сборка и запуск
 bash
-docker build -f unet_docker.dockerfile -t unet-seg .
+docker build -f unet_docker -t unet-seg .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -290,7 +290,7 @@ Backbone: embed_dims=64, num_layers=[3, 4, 6, 3], decode_head in_channels=[64, 1
 
 Сборка и запуск
 bash
-docker build -f segformer_docker.dockerfile -t segformer .
+docker build -f segformer_docker -t segformer .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -336,7 +336,7 @@ configs/pidnet/pidnet-l_2xb6-120k_1024x1024-cityscapes.py
 
 Сборка и запуск
 bash
-docker build -f pidnet_docker.dockerfile -t pidnet .
+docker build -f pidnet_docker -t pidnet .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -375,7 +375,7 @@ Mask2Former падает без MMDetection с TypeError: Mask2FormerHead ... un
 
 Сборка и запуск
 bash
-docker build -f mask2former_docker.dockerfile -t mask2former .
+docker build -f mask2former_docker -t mask2former .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -407,7 +407,7 @@ Mask R-CNN — это instance segmentation. В отличие от semantic, м
 
 Сборка и запуск
 bash
-docker build -f detectron2_maskrcnn_docker.dockerfile -t mask-rcnn .
+docker build -f detectron2_maskrcnn_docker -t mask-rcnn .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -450,7 +450,7 @@ MONAI включается в README для полноты картины — е
 
 Сборка и запуск
 bash
-docker build -f monai_docker.dockerfile -t monai .
+docker build -f monai_docker -t monai .
 
 docker run --gpus all --ipc host --net host monai
 Особенности запуска

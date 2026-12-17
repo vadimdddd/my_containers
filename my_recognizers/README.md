@@ -52,7 +52,7 @@
 
 **Docker:**
 ```bash
-docker build -f lightonocr_docker.dockerfile -t lightonocr .
+docker build -f lightonocr_docker -t lightonocr .
 
 # Инференс
 docker run -it --rm --gpus all --shm-size=8g \
@@ -97,7 +97,7 @@ paddleocr-vl:latest-amd-gpu (~15 GB) .
 Docker:
 
 bash
-docker build -f paddleocr_docker.dockerfile -t paddleocr .
+docker build -f paddleocr_docker -t paddleocr .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -138,7 +138,7 @@ OneMinusNEDMetric — 1-N.E.D (normalized edit distance) .
 Docker:
 
 bash
-docker build -f mmocr_docker.dockerfile -t mmocr .
+docker build -f mmocr_docker -t mmocr .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \

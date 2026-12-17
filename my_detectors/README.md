@@ -1,5 +1,5 @@
-CV Detection Pipeline: 7 моделей для детекции объектов
-Семь Docker-контейнеров для задач детекции объектов с permissive-лицензиями, позволяющими коммерческое использование без раскрытия кода.
+CV Detection Pipeline: 9 моделей для детекции объектов
+Девять Docker-контейнеров для задач детекции объектов с permissive-лицензиями, позволяющими коммерческое использование без раскрытия кода.
 
 Каждый контейнер — это полностью автоматический пайплайн:
 
@@ -32,6 +32,10 @@ MMDetection3D: 3D-детекция (Apache 2.0)
 
 Detectron2: Faster R-CNN (Apache 2.0)
 
+Faster R-CNN в MMDetection (Apache 2.0)
+
+Cascade R-CNN (Apache 2.0)
+
 Double Head R-CNN (Apache 2.0)
 
 Какую модель выбирать
@@ -52,17 +56,22 @@ Double Head R-CNN (Apache 2.0)
 4	MMDetection	Модульный конструктор	Apache 2.0	LabelMe→COCO	Перебор backbone/neck/head
 5	MMDetection3D	3D-детекция	Apache 2.0	KITTI	LiDAR + monocular + multi-modal
 6	Detectron2	Two-stage (Faster R-CNN)	Apache 2.0	COCO	Гибкий PyTorch-код
-7	Double Head R-CNN	Two-stage	Apache 2.0	LabelMe→COCO	+3.5 AP над Faster R-CNN
+7	Faster R-CNN (MMDetection)	Two-stage	Apache 2.0	LabelMe→COCO	Тот же Faster, вход LabelMe, экспорт mmdeploy
+8	Cascade R-CNN	Two-stage, 3 стадии	Apache 2.0	LabelMe→COCO	Точнее рамки: IoU 0.5, затем 0.6, затем 0.7
+9	Double Head R-CNN	Two-stage	Apache 2.0	LabelMe→COCO	+3.5 AP над Faster R-CNN
 Структура проекта
 text
 .
-├── yolov9_docker.dockerfile          # YOLOv9 (MIT)
-├── rfdetr_docker.dockerfile          # RF-DETR (Apache 2.0)
-├── dfine_docker.dockerfile           # D-FINE (Apache 2.0)
-├── mmdet_yolox_docker.dockerfile     # MMDetection модульный (Apache 2.0)
-├── mmdetection3d_docker.dockerfile   # MMDetection3D (Apache 2.0)
-├── detectron2_docker.dockerfile      # Detectron2 Faster R-CNN (Apache 2.0)
-├── double_head_docker.dockerfile     # Double Head R-CNN (Apache 2.0)
+├── yolov9_docker          # YOLOv9 (MIT)
+├── rfdetr_docker          # RF-DETR (Apache 2.0)
+├── dfine_docker           # D-FINE (Apache 2.0)
+├── mmdet_yolox_docker     # MMDetection модульный (Apache 2.0)
+├── mmdetection3d_docker   # MMDetection3D (Apache 2.0)
+├── detectron2_docker      # Detectron2 Faster R-CNN (Apache 2.0)
+├── faster_rcnn_docker     # Faster R-CNN, MMDetection (Apache 2.0)
+├── cascade_rcnn_docker    # Cascade R-CNN (Apache 2.0)
+├── double_head_docker     # Double Head R-CNN (Apache 2.0)
+├── prepare_sys                       # Windows: драйвер, WSL2, Docker, nvidia-container-toolkit
 ├── README.md
 │
 ├── datasets/                         # монтируется → /workspace/datasets
@@ -94,7 +103,9 @@ MMDetection	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
 MMDetection3D	2.6.0	12.6	pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
 Detectron2	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
 Double Head	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-⚠️ YOLOv9, MMDetection, Detectron2, Double Head жёстко завязаны на свои версии PyTorch. YOLOv9 — на torchvision.ops.nms из 0.11.0 и GradScaler из 1.10.0. MMDetection 2.27.0 — на mmcv-full 1.7.0 под torch 1.10.0 + cu113. Detectron2 v0.6 — на pre-built wheel под torch 1.10.0 + cu113. Не меняй базовые образы.
+Faster R-CNN (MMDetection)	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
+Cascade R-CNN	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
+⚠️ YOLOv9, MMDetection, Detectron2, Faster R-CNN, Cascade R-CNN, Double Head жёстко завязаны на свои версии PyTorch. YOLOv9 — на torchvision.ops.nms из 0.11.0 и GradScaler из 1.10.0. MMDetection 2.27.0 — на mmcv-full 1.7.0 под torch 1.10.0 + cu113. Detectron2 v0.6 — на pre-built wheel под torch 1.10.0 + cu113. Не меняй базовые образы.
 
 ⚠️ MMDetection3D v1.0.0rc5 требует MMCV 2.x + MMDetection 3.x + PyTorch 2.x + spconv 2.x. Это другая ветка OpenMMLab, несовместимая с MMDetection 2.27.0. Не путай образы.
 
@@ -104,7 +115,7 @@ bash
 mkdir -p datasets runs logs work_dirs output
 
 # 2. Сборка образа (пример для YOLOv9)
-docker build -f yolov9_docker.dockerfile -t yolov9-mit .
+docker build -f yolov9_docker -t yolov9-mit .
 
 # 3. Запуск пайплайна
 docker run -it --rm --gpus all --shm-size=8g \
@@ -264,7 +275,7 @@ YOLOv9 (MIT)
 
 Сборка и запуск
 bash
-docker build -f yolov9_docker.dockerfile -t yolov9-mit .
+docker build -f yolov9_docker -t yolov9-mit .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -296,7 +307,7 @@ RF-DETR (Apache 2.0)
 
 Сборка и запуск
 bash
-docker build -f rfdetr_docker.dockerfile -t rfdetr .
+docker build -f rfdetr_docker -t rfdetr .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -320,7 +331,7 @@ D-FINE (Apache 2.0)
 
 Сборка и запуск
 bash
-docker build -f dfine_docker.dockerfile -t dfine .
+docker build -f dfine_docker -t dfine .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -350,7 +361,7 @@ Neck	Обработка между backbone и head	YOLOXPAFPN, FPN, PAFPN, NASF
 Head	Предсказание bbox и классов	YOLOXHead, FCOSHead, ATSSHead, RetinaHead
 Сборка и запуск
 bash
-docker build -f mmdet_yolox_docker.dockerfile -t mmdet-modular .
+docker build -f mmdet_yolox_docker -t mmdet-modular .
 
 # Дефолт (YOLOX-S: CSPDarknet + YOLOXPAFPN + YOLOXHead)
 docker run -it --rm --gpus all --shm-size=8g \
@@ -433,7 +444,7 @@ BEVFusion — multi-modal fusion, SOTA на nuScenes.
 
 Сборка и запуск
 bash
-docker build -f mmdetection3d_docker.dockerfile -t mmdet3d .
+docker build -f mmdetection3d_docker -t mmdet3d .
 
 docker run -it --rm --gpus all --shm-size=16g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -481,7 +492,7 @@ Detectron2 — PyTorch-нативный two-stage детектор. Проще �
 
 Сборка и запуск
 bash
-docker build -f detectron2_docker.dockerfile -t detectron2-faster .
+docker build -f detectron2_docker -t detectron2-faster .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -526,7 +537,7 @@ Double Head совмещает: fc-head → classification, conv-head → bbox r
 
 Сборка и запуск
 bash
-docker build -f double_head_docker.dockerfile -t double-head .
+docker build -f double_head_docker -t double-head .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
@@ -556,20 +567,90 @@ RUN_NAME	нет	double_head	Имя запуска
 
 Готовность к меньшей скорости (two-stage медленнее one-stage в 3–5 раз).
 
+Faster R-CNN в MMDetection (Apache 2.0)
+Репозиторий: open-mmlab/mmdetection v2.27.0
+Базовый образ: pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
+
+Что это даёт
+Классический two-stage: RPN предлагает области, вторая голова классифицирует и уточняет рамку. От Detectron2 Faster R-CNN отличается стеком: LabelMe JSON конвертируется в VOC и COCO внутри контейнера, экспорт идёт через mmdeploy.
+
+Сборка и запуск
+bash
+docker build -f faster_rcnn_docker -t faster-rcnn-mmdet .
+
+docker run -it --rm --gpus all --shm-size=8g \
+    -v $(pwd)/datasets:/workspace/datasets \
+    -v $(pwd)/work_dirs:/workspace/work_dirs \
+    -v $(pwd)/runs:/workspace/runs \
+    -v $(pwd)/logs:/workspace/logs \
+    -e NUM_CLASSES=3 \
+    -e CLASSES="start defect joint" \
+    -e EPOCHS=12 \
+    -e BATCH=2 \
+    -e RUN_NAME=faster-rcnn \
+    faster-rcnn-mmdet
+
+Переменные окружения
+Переменная	Обязательна	Дефолт	Описание
+NUM_CLASSES	нет	3	Число классов
+CLASSES	нет	class1 class2 class3	Список классов через пробел
+EPOCHS	нет	12	Число эпох
+BATCH	нет	2	Batch size
+WORKERS	нет	2	DataLoader workers
+IMG_SIZE	нет	640	Размер входного изображения
+RUN_NAME	нет	faster-rcnn	Имя запуска
+CONFIG	нет	—	Готовый конфиг. Если задан, генерация пропускается
+DATASETS_DIR	нет	/workspace/datasets	Корень с LabelMe JSON
+
+Когда выбирать
+Нужен Faster R-CNN на той же разметке LabelMe, что у Double Head и модульного MMDetection.
+Нужен экспорт ONNX через mmdeploy, а не ручной wrapper Detectron2.
+
+Cascade R-CNN (Apache 2.0)
+Репозиторий: open-mmlab/mmdetection v2.27.0
+Базовый образ: pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
+
+Что это даёт
+Три последовательные головы. Первая учится на IoU 0.5, вторая на 0.6, третья на 0.7. Каждая уточняет рамку предыдущей. Имеет смысл, когда одного Faster R-CNN мало по точности границ.
+
+Сборка и запуск
+bash
+docker build -f cascade_rcnn_docker -t cascade-rcnn .
+
+docker run -it --rm --gpus all --shm-size=8g \
+    -v $(pwd)/datasets:/workspace/datasets \
+    -v $(pwd)/work_dirs:/workspace/work_dirs \
+    -v $(pwd)/runs:/workspace/runs \
+    -v $(pwd)/logs:/workspace/logs \
+    -e NUM_CLASSES=3 \
+    -e CLASSES="start defect joint" \
+    -e EPOCHS=20 \
+    -e BATCH=2 \
+    -e RUN_NAME=cascade-rcnn \
+    cascade-rcnn
+
+Переменные окружения — те же, что у Faster R-CNN (MMDetection). Дефолт EPOCHS здесь 20. Вход тот же: LabelMe JSON и obj.names.
+
+Когда выбирать
+Плотная сцена, объекты перекрываются, важна точная рамка.
+Скорость не критична: три стадии медленнее одного Faster R-CNN.
+
 Какую модель выбирать
 По задаче
 Задача	Рекомендация
 Real-time детекция (≥30 FPS)	YOLOv9, MMDetection YOLOX-S
 Максимальное качество на COCO	RF-DETR Medium
 Лёгкая модель для edge	D-FINE Nano
-Мелкие объекты в сложной сцене	Double Head, Detectron2 Faster R-CNN
+Мелкие объекты в сложной сцене	Double Head, Cascade R-CNN, Detectron2 Faster R-CNN
+Точные рамки в плотной сцене	Cascade R-CNN
+LabelMe и mmdeploy без перебора архитектуры	Faster R-CNN (MMDetection)
 Эксперименты с архитектурой	MMDetection (перебор backbone/neck/head)
 Гибкая модификация head/loss	Detectron2
 3D-детекция (LiDAR)	MMDetection3D (CenterPoint, PointPillars)
 3D-детекция (monocular)	MMDetection3D (FCOS3D)
 3D multi-modal fusion	MMDetection3D (BEVFusion, UniAD)
 Сегментация + детекция	RF-DETR (RF-DETR-Seg)
-LabelMe-разметка «из коробки»	MMDetection, Double Head, Detectron2
+LabelMe-разметка «из коробки»	MMDetection, Faster R-CNN, Cascade R-CNN, Double Head, Detectron2
 По типу модели
 One-stage (YOLOv9, MMDetection one-stage, RF-DETR, D-FINE):
 
@@ -579,7 +660,7 @@ One-stage (YOLOv9, MMDetection one-stage, RF-DETR, D-FINE):
 
 Проще в тренировке, меньше VRAM.
 
-Two-stage (Detectron2 Faster R-CNN, Double Head, MMDetection two-stage):
+Two-stage (Detectron2 Faster R-CNN, Faster R-CNN MMDetection, Cascade R-CNN, Double Head, MMDetection two-stage):
 
 Точнее на мелких объектах и сложных границах.
 
@@ -596,7 +677,7 @@ Two-stage (Detectron2 Faster R-CNN, Double Head, MMDetection two-stage):
 spconv 2.x для sparse convolutions.
 
 По лицензии
-Все семь моделей — permissive (MIT или Apache 2.0). Коммерческое использование без раскрытия кода разрешено.
+Все девять моделей — permissive (MIT или Apache 2.0). Коммерческое использование без раскрытия кода разрешено.
 
 Описание блоков кода
 Все контейнеры следуют единой структуре. Ниже — что делает каждый скрипт.
@@ -818,7 +899,7 @@ docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
 Тренировка падает на импортах
 Подменили базовый образ на другую версию PyTorch. Проверь FROM в Dockerfile:
 
-Для YOLOv9, MMDetection, Detectron2, Double Head — только pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel.
+Для YOLOv9, MMDetection, Detectron2, Faster R-CNN, Cascade R-CNN, Double Head — только pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel.
 
 Для MMDetection3D — только pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel.
 
@@ -830,5 +911,7 @@ D-FINE			Apache 2.0		Apache 2.0			✅ Да
 MMDetection		Apache 2.0		Apache 2.0			✅ Да
 MMDetection3D	Apache 2.0		Apache 2.0			✅ Да
 Detectron2		Apache 2.0		Apache 2.0			✅ Да
+Faster R-CNN (MMDetection)	Apache 2.0		Apache 2.0			✅ Да
+Cascade R-CNN	Apache 2.0		Apache 2.0			✅ Да
 Double Head		Apache 2.0		Apache 2.0			✅ Да
-Все семь образов можно использовать в закрытых коммерческих продуктах без юридических рисков.
+Все девять образов можно использовать в закрытых коммерческих продуктах без юридических рисков.

@@ -568,7 +568,255 @@ if __name__ == "__main__":
     main()
 PYTHON
 
-# ... (05_plots.py, pipeline.sh Ч идентичны MMDetection-контейнеру, опущены дл€ краткости)
-# ¬ реальном файле они присутствуют полностью.
+COPY <<'PYTHON' /workspace/05_plots.py
+import os, re, pickle
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from pathlib import Path
+
+PLOTS_DIR = "/workspace/logs/plots"
+os.makedirs(PLOTS_DIR, exist_ok=True)
+
+
+def plot_training_curves(log_path):
+    if not Path(log_path).exists():
+        print(f"[SKIP] {log_path} not found")
+        return
+    epochs, losses, maps = [], [], []
+    with open(log_path) as f:
+        for line in f:
+            m_loss = re.search(r"Epoch\s*\[(\d+)\].*loss:\s*([\d.]+)", line)
+            if m_loss:
+                epochs.append(int(m_loss.group(1)))
+                losses.append(float(m_loss.group(2)))
+            m_map = re.search(r"mAP:\s*([\d.]+)", line)
+            if m_map:
+                maps.append(float(m_map.group(1)))
+    if not epochs:
+        print("[SKIP] No loss data parsed")
+        return
+    fig, ax1 = plt.subplots(figsize=(10, 6))
+    ax1.plot(epochs, losses, color="#E74C3C", linewidth=1.5, label="Loss")
+    ax1.set_xlabel("Epoch"); ax1.set_ylabel("Training Loss", color="#E74C3C")
+    ax1.tick_params(axis="y", labelcolor="#E74C3C")
+    if maps:
+        ax2 = ax1.twinx()
+        ax2.plot(range(1, len(maps) + 1), maps, color="#2ECC71", linewidth=1.5, label="mAP")
+        ax2.set_ylabel("Validation mAP", color="#2ECC71")
+        ax2.tick_params(axis="y", labelcolor="#2ECC71")
+    ax1.set_title("MMDetection Training Curves")
+    ax1.grid(alpha=0.3)
+    out = f"{PLOTS_DIR}/01_training_curves.png"
+    plt.savefig(out, dpi=150); plt.close()
+    print(f"[OK] {out}")
+
+
+def plot_pr_curves(coco_eval, class_names=None):
+    precision = coco_eval.eval["precision"]
+    recall = coco_eval.eval["recall"]
+    p = precision[:, :, 0, -1]; r = recall[:, 0, -1]
+    K = p.shape[1]
+    if class_names is None:
+        class_names = [f"class_{i}" for i in range(K)]
+    fig, ax = plt.subplots(figsize=(10, 8))
+    for k in range(K):
+        if r[k] > 0 or p[k].max() > 0:
+            auc = np.trapz(p[k], r[k])
+            ax.plot(r[k], p[k], label=f"{class_names[k]} (AP={auc:.3f})", linewidth=1.5)
+    ax.set_xlabel("Recall"); ax.set_ylabel("Precision")
+    ax.set_title("Precision-Recall Curves (IoU=0.5) Ч AUC-PR = AP")
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1.05)
+    ax.legend(loc="lower left", fontsize=8); ax.grid(alpha=0.3)
+    out = f"{PLOTS_DIR}/02_pr_curves.png"
+    plt.savefig(out, dpi=150); plt.close()
+    print(f"[OK] {out}")
+
+
+def plot_confusion_matrix(coco, results, class_names):
+    try:
+        import supervision as sv
+        preds = sv.Detections.from_coco_annotations(results)
+        gt_list = []
+        for img_id in coco.getImgIds():
+            for ann in coco.loadAnns(coco.getAnnIds(imgIds=img_id)):
+                gt_list.append({"image_id": img_id,
+                                "category_id": ann["category_id"],
+                                "bbox": ann["bbox"]})
+        targets = sv.Detections.from_coco_annotations(gt_list)
+        cm = sv.ConfusionMatrix.from_detections(
+            predictions=preds, targets=targets, classes=class_names)
+        cm.plot()
+        out = f"{PLOTS_DIR}/03_confusion_matrix.png"
+        plt.savefig(out, dpi=150, bbox_inches="tight"); plt.close()
+        print(f"[OK] {out}")
+    except Exception as e:
+        print(f"[SKIP] Confusion matrix: {e}")
+
+
+def plot_confidence_profile(results, coco, class_names):
+    if not results:
+        return
+    scores = np.array([r["score"] for r in results])
+    thresholds = np.linspace(0.01, 0.99, 50)
+    precisions, recalls, f1s = [], [], []
+    n_gt = sum(len(coco.getAnnIds(imgIds=i)) for i in coco.getImgIds())
+    for t in thresholds:
+        mask = scores >= t
+        tp = mask.sum(); fp = (~mask).sum(); fn = max(0, n_gt - tp)
+        p = tp / (tp + fp) if (tp + fp) > 0 else 0
+        r = tp / (tp + fn) if (tp + fn) > 0 else 0
+        f1 = 2 * p * r / (p + r) if (p + r) > 0 else 0
+        precisions.append(p); recalls.append(r); f1s.append(f1)
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.plot(thresholds, precisions, label="Precision", color="#3498DB")
+    ax.plot(thresholds, recalls, label="Recall", color="#2ECC71")
+    ax.plot(thresholds, f1s, label="F1", color="#E74C3C")
+    best_t = thresholds[np.argmax(f1s)]
+    ax.axvline(best_t, linestyle="--", color="gray", alpha=0.7,
+               label=f"F1-optimal: {best_t:.2f}")
+    ax.set_xlabel("Confidence Threshold"); ax.set_ylabel("Metric Value")
+    ax.set_title("Confidence Profile")
+    ax.legend(); ax.grid(alpha=0.3)
+    out = f"{PLOTS_DIR}/04_confidence_profile.png"
+    plt.savefig(out, dpi=150); plt.close()
+    print(f"[OK] {out}")
+
+
+if __name__ == "__main__":
+    mode = os.environ.get("PLOT_MODE", "test")
+    if mode == "train":
+        plot_training_curves(os.environ.get("TRAIN_LOG", "/workspace/logs/01_train.log"))
+    else:
+        pkl = Path(f"{PLOTS_DIR}/coco_eval.pkl")
+        if pkl.exists():
+            with open(pkl, "rb") as f:
+                data = pickle.load(f)
+            plot_pr_curves(data["coco_eval"], data.get("class_names"))
+            from pycocotools.coco import COCO
+            coco = COCO(os.environ["TEST_ANNOTATIONS"])
+            plot_confusion_matrix(coco, data["results"], data.get("class_names"))
+            plot_confidence_profile(data["results"], coco, data.get("class_names"))
+PYTHON
+
+# =============================================================================
+# √Ћј¬Ќџ… PIPELINE (entrypoint)
+# =============================================================================
+
+COPY <<'SHELL' /workspace/pipeline.sh
+#!/bin/bash
+set -e
+
+MASTER_LOG=/workspace/logs/00_pipeline.log
+mkdir -p /workspace/logs /workspace/logs/plots /workspace/configs_generated /workspace/runs/onnx
+
+log() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [PIPELINE] $1" | tee -a $MASTER_LOG
+}
+
+trap 'log "FAILED at step ${CURRENT_STEP} (exit=$?)"; exit 1' ERR
+
+log "=========================================="
+log "Faster R-CNN Pipeline START"
+log "=========================================="
+
+RUN_NAME=${RUN_NAME:-faster-rcnn}
+ONNX_PATH=${ONNX_PATH:-/workspace/runs/onnx/model.onnx}
+TEST_ANNOTATIONS=${TEST_ANNOTATIONS:-/workspace/mmdetection/data/VOC2007/annotations/test.json}
+TEST_IMAGES=${TEST_IMAGES:-/workspace/mmdetection/data/VOC2007/test}
+export RUN_NAME ONNX_PATH TEST_ANNOTATIONS TEST_IMAGES
+export DATA_ROOT=${DATA_ROOT:-/workspace/mmdetection/data/VOC2007}
+
+CURRENT_STEP="0/6 CONFIG"
+log "STEP 0/6: Preparing config..."
+if [ -n "${CONFIG}" ]; then
+    log "  CONFIG is set, using existing: ${CONFIG}"
+    export GENERATED_CONFIG="${CONFIG}"
+else
+    GENERATED=$(python /workspace/generate_config.py | sed -n 's/^\[OK\] Generated: //p' | tail -n 1)
+    if [ -z "${GENERATED}" ]; then
+        log "ERROR: generate_config.py did not print a config path"
+        exit 1
+    fi
+    export GENERATED_CONFIG="${GENERATED}"
+    log "  Generated: ${GENERATED_CONFIG}"
+fi
+log ""
+
+CURRENT_STEP="1/6 CONVERT"
+log "STEP 1/6: Converting LabelMe > VOC > COCO"
+START=$(date +%s)
+python /workspace/00_convert.py 2>&1 | tee -a /workspace/logs/00_convert.log
+bash /workspace/00b_voc_to_coco.sh
+END=$(date +%s)
+log "STEP 1/6: Conversion finished in $((END-START))s"
+log ""
+
+CURRENT_STEP="2/6 TRAIN"
+log "STEP 2/6: Training started > logs/01_train.log"
+START=$(date +%s)
+bash /workspace/01_train.sh
+END=$(date +%s)
+log "STEP 2/6: Training finished in $((END-START))s"
+PLOT_MODE=train python /workspace/05_plots.py 2>&1 | tee -a $MASTER_LOG
+log ""
+
+CURRENT_STEP="3/6 TEST PTH"
+log "STEP 3/6: Testing .pth"
+set +e
+TRAINED_WEIGHTS_FOUND=$(ls -1t /workspace/work_dirs/${RUN_NAME}/*.pth 2>/dev/null | head -n 1)
+set -e
+if [ -z "${TRAINED_WEIGHTS}" ]; then
+    TRAINED_WEIGHTS="${TRAINED_WEIGHTS_FOUND}"
+fi
+if [ -z "${TRAINED_WEIGHTS}" ]; then
+    log "ERROR: no .pth in /workspace/work_dirs/${RUN_NAME}"
+    exit 1
+fi
+export TRAINED_WEIGHTS
+log "  weights: ${TRAINED_WEIGHTS}"
+START=$(date +%s)
+bash /workspace/02_test_pth.sh
+END=$(date +%s)
+log "STEP 3/6: Testing .pth finished in $((END-START))s"
+log ""
+
+CURRENT_STEP="4/6 EXPORT ONNX"
+log "STEP 4/6: Exporting to ONNX"
+START=$(date +%s)
+bash /workspace/03_export_onnx.sh
+END=$(date +%s)
+log "STEP 4/6: Export finished in $((END-START))s"
+if [ ! -f "${ONNX_PATH}" ]; then
+    log "ERROR: ONNX file not found at ${ONNX_PATH}"
+    exit 1
+fi
+log "  ONNX created: ${ONNX_PATH}"
+log ""
+
+CURRENT_STEP="5/6 TEST ONNX"
+log "STEP 5/6: Testing .onnx"
+START=$(date +%s)
+python /workspace/04_test_onnx.py
+END=$(date +%s)
+log "STEP 5/6: Testing .onnx finished in $((END-START))s"
+log ""
+
+CURRENT_STEP="6/6 PLOTS"
+log "STEP 6/6: Generating plots"
+START=$(date +%s)
+python /workspace/05_plots.py 2>&1 | tee -a $MASTER_LOG
+END=$(date +%s)
+log "STEP 6/6: Plots finished in $((END-START))s"
+log "=========================================="
+log "Pipeline COMPLETE"
+log "DETECTOR = FasterRCNN"
+log "Final ONNX: ${ONNX_PATH}"
+log "Logs: /workspace/logs/"
+log "=========================================="
+SHELL
+RUN chmod +x /workspace/pipeline.sh
 
 ENTRYPOINT ["/workspace/pipeline.sh"]
+

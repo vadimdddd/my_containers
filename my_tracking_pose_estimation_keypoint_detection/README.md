@@ -25,7 +25,7 @@
 
 **Docker:**
 ```bash
-docker build -f bytetrack_docker.dockerfile -t bytetrack .
+docker build -f bytetrack_docker -t bytetrack .
 docker run ... bytetrack python /workspace/track.py --video input.mp4
 Когда выбирать: подсчёт объектов, анализ трафика, поведенческая аналитика.
 
@@ -37,7 +37,7 @@ MMTracking
 Docker:
 
 bash
-docker build -f mmtracking_docker.dockerfile -t mmtracking .
+docker build -f mmtracking_docker -t mmtracking .
 docker run ... -e CONFIG=configs/mot/deepsort/... mmtracking
 Когда выбирать: если ты уже в OpenMMLab, нужна модульность.
 
@@ -55,7 +55,7 @@ HRNet-W48: 75.1 AP (COCO)
 Docker:
 
 bash
-docker build -f mmpose_docker.dockerfile -t mmpose .
+docker build -f mmpose_docker -t mmpose .
 docker run ... -e NUM_KEYPOINTS=17 mmpose
 Когда выбирать: если нужна модульность и поддержка разных keypoint конфигураций.
 
@@ -75,7 +75,7 @@ RTMPose-l: 76.7 AP
 Docker:
 
 bash
-docker build -f rtmpose_docker.dockerfile -t rtmpose .
+docker build -f rtmpose_docker -t rtmpose .
 docker run ... rtmpose python /workspace/inference.py --video input.mp4
 Когда выбирать: real-time pose, edge deployment.
 
@@ -89,7 +89,7 @@ MMPose Keypoint (custom)
 Docker:
 
 bash
-docker build -f mmpose_keypoint_docker.dockerfile -t mmpose-keypoint .
+docker build -f mmpose_keypoint_docker -t mmpose-keypoint .
 docker run ... -e NUM_KEYPOINTS=4 -e KEYPOINT_NAMES="corner_tl corner_tr corner_bl corner_br" mmpose-keypoint
 Когда выбирать: промышленная метрология, робототехника (захват), аугментация.
 
@@ -103,7 +103,7 @@ Detectron2 Keypoint R-CNN
 Docker:
 
 bash
-docker build -f detectron2_keypoint_docker.dockerfile -t detectron2-kpts .
+docker build -f detectron2_keypoint_docker -t detectron2-kpts .
 docker run ... -e NUM_KEYPOINTS=4 detectron2-kpts
 Когда выбирать: если нужен один класс объектов с keypoints.
 

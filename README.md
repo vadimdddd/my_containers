@@ -1,5 +1,5 @@
 ### CV Pipeline: полная коллекция Docker-контейнеров для Computer Vision
-41 Docker-контейнер для 22 задач Computer Vision с permissive-лицензиями (MIT / Apache 2.0), позволяющими коммерческое использование без раскрытия кода. Каждый контейнер — это полностью автоматический пайплайн: один docker run → обучение, тестирование, экспорт в ONNX, повторный тест, графики и логи.
+43 Docker-контейнера для 22 задач Computer Vision с permissive-лицензиями (MIT / Apache 2.0), позволяющими коммерческое использование без раскрытия кода. Каждый контейнер — это полностью автоматический пайплайн: один docker run → обучение, тестирование, экспорт в ONNX, повторный тест, графики и логи.
 
 Содержание
 - Быстрый обзор
@@ -8,6 +8,7 @@
 - Общие требования
 - Быстрый старт
 - Общие принципы
+- Что ещё добавить
 - Лицензии
 
 ## Быстрый обзор
@@ -15,7 +16,7 @@
 |---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
 |            Папка          |                         Задача                      | Контейнеров |                             Ключевые модели                             |
 |---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-| `my_detectors`            | Детекция объектов (2D и 3D)                         |     7       | YOLOv9, RF-DETR, D-FINE, MMDet, MMDet3D, Detectron2 Faster, Double Head |
+| `my_detectors`            | Детекция объектов (2D и 3D)                         |     9       | YOLOv9, RF-DETR, D-FINE, MMDet, MMDet3D, Detectron2 Faster, Faster R-CNN, Cascade R-CNN, Double Head |
 |---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
 | `my_segmentators`         | Семантическая и instance-сегментация                |     7       | DeepLabV3+, U-Net, SegFormer,<br>PIDNet, Mask2Former, Mask R-CNN, MONAI |
 |---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
@@ -32,70 +33,73 @@
 | `my_optimization`         | Оптимизация инференса                               |     1       | TensorRT 10.x                                                           |
 |---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
 ```
-Итого: 41 контейнер.
+Итого: 43 контейнера. Имя файла образа совпадает с аргументом `-f`, расширения нет: `docker build -f yolov9_docker`.
 
 ## Структура репозитория
 ```
 ├── my_detectors/
-│   ├── yolov9_docker.dockerfile
-│   ├── rfdetr_docker.dockerfile
-│   ├── dfine_docker.dockerfile
-│   ├── mmdet_yolox_docker.dockerfile
-│   ├── mmdetection3d_docker.dockerfile
-│   ├── detectron2_docker.dockerfile
-│   ├── double_head_docker.dockerfile
+│   ├── yolov9_docker
+│   ├── rfdetr_docker
+│   ├── dfine_docker
+│   ├── mmdet_yolox_docker
+│   ├── mmdetection3d_docker
+│   ├── detectron2_docker
+│   ├── faster_rcnn_docker
+│   ├── cascade_rcnn_docker
+│   ├── double_head_docker
+│   ├── prepare_sys
 │   └── README.md
 │
 ├── my_segmentators/
-│   ├── deeplabv3plus_docker.dockerfile
-│   ├── unet_docker.dockerfile
-│   ├── segformer_docker.dockerfile
-│   ├── pidnet_docker.dockerfile
-│   ├── mask2former_docker.dockerfile
-│   ├── detectron2_maskrcnn_docker.dockerfile
-│   ├── monai_docker.dockerfile
+│   ├── deeplabv3plus_docker
+│   ├── unet_docker
+│   ├── segformer_docker
+│   ├── pidnet_docker
+│   ├── mask2former_docker
+│   ├── detectron2_maskrcnn_docker
+│   ├── monai_docker
 │   └── README.md
 │
 ├── my_recognizers/
-│   ├── lightonocr_docker.dockerfile
-│   ├── paddleocr_docker.dockerfile
-│   ├── mmocr_docker.dockerfile
+│   ├── lightonocr_docker
+│   ├── paddleocr_docker
+│   ├── mmocr_docker
 │   └── README.md
 │
 ├── my_classification_anomaly_detection/
-│   ├── timm_docker.dockerfile
-│   ├── mmpretrain_docker.dockerfile
-│   ├── anomalib_docker.dockerfile
-│   ├── patchcore_docker.dockerfile
-│   ├── biggan_docker.dockerfile
+│   ├── timm_docker
+│   ├── mmpretrain_docker
+│   ├── anomalib_docker
+│   ├── patchcore_docker
+│   ├── biggan_docker
 │   └── README.md
 │
 ├── my_tracking_pose_estimation_keypoint_detection/
-│   ├── bytetrack_docker.dockerfile
-│   ├── mmtracking_docker.dockerfile
-│   ├── mmpose_docker.dockerfile
-│   ├── rtmpose_docker.dockerfile
-│   ├── mmpose_keypoint_docker.dockerfile
-│   ├── detectron2_keypoint_docker.dockerfile
+│   ├── bytetrack_docker
+│   ├── mmtracking_docker
+│   ├── mmpose_docker
+│   ├── rtmpose_docker
+│   ├── mmpose_keypoint_docker
+│   ├── detectron2_keypoint_docker
 │   └── README.md
 │
 ├── my_depth_estimation_image_restoration_face_recognition_KIELayout_video_understanding/
-│   ├── depth_anything_docker.dockerfile
-│   ├── midas_docker.dockerfile
-│   ├── real_esrgan_docker.dockerfile
-│   ├── mmagic_docker.dockerfile
-│   ├── uniface_docker.dockerfile
-│   ├── retinaface_docker.dockerfile
-│   ├── layoutparser_docker.dockerfile
-│   ├── table_transformer_docker.dockerfile
-│   ├── mmaction2_docker.dockerfile
-│   ├── videomae_docker.dockerfile
-│   ├── flux_docker.dockerfile
-│   ├── stable_diffusion_docker.dockerfile
+│   ├── depth_anything_docker
+│   ├── midas_docker
+│   ├── real_esrgan_docker
+│   ├── mmagic_docker
+│   ├── uniface_docker
+│   ├── retinaface_docker
+│   ├── layoutparser_docker
+│   ├── table_transformer_docker
+│   ├── mmaction2_docker
+│   ├── videomae_docker
+│   ├── flux_docker
+│   ├── stable_diffusion_docker
 │   └── README.md
 │
 ├── my_optimization/
-│   ├── tensorrt_docker.dockerfile
+│   ├── tensorrt_docker
 │   └── README.md
 │
 └── README.md                # этот файл
@@ -115,13 +119,17 @@ D-FINE (Apache 2.0) — лёгкий one-stage DETR для edge.
 MMDetection (Apache 2.0) — модульный конструктор: перебор backbone/neck/head через env.
 MMDetection3D (Apache 2.0) — 3D-детекция на LiDAR/monocular/multi-modal.
 Detectron2 Faster R-CNN (Apache 2.0) — two-stage с гибким PyTorch-кодом.
+Faster R-CNN в MMDetection (Apache 2.0) — тот же two-stage, но вход LabelMe и экспорт через mmdeploy.
+Cascade R-CNN (Apache 2.0) — три стадии с растущим IoU, точнее рамки.
 Double Head R-CNN (Apache 2.0) — two-stage с раздельными головами (+3.5 AP).
 
 Когда выбирать:
 
 Real-time → YOLOv9, MMDetection YOLOX-S.
 Максимальное качество → RF-DETR.
-Мелкие объекты → Double Head, Detectron2 Faster.
+Мелкие объекты → Double Head, Cascade R-CNN, Detectron2 Faster.
+Плотные сцены и точные границы → Cascade R-CNN.
+LabelMe без перебора архитектуры → Faster R-CNN (MMDetection).
 3D-детекция → MMDetection3D.
 Эксперименты с архитектурой → MMDetection.
 ```
@@ -262,6 +270,9 @@ Shared memory
 
 Диск
 Запас свободного места на хосте — минимум 20 GB на датасет + чекпоинты. Для 3D-задач — 50 GB.
+
+Windows
+Порядок установки драйвера, WSL2, Docker Desktop и NVIDIA Container Toolkit: my_detectors/prepare_sys.
 ```
 
 ## Быстрый старт
@@ -273,7 +284,7 @@ mkdir -p datasets runs logs work_dirs output
 cd my_detectors
 
 # 3. Сборка образа (пример для YOLOv9)
-docker build -f yolov9_docker.dockerfile -t yolov9-mit .
+docker build -f yolov9_docker -t yolov9-mit .
 
 # 4. Запуск пайплайна
 docker run -it --rm --gpus all --shm-size=8g \
@@ -328,9 +339,39 @@ docker run -it --rm --gpus all --shm-size=8g \
     <image>
 ```
 
+## Что ещё добавить
+
+Сейчас коллекция закрывает обучение на своём списке классов и экспорт в ONNX. Ниже модели под задачи, которых в репозитории нет. Планка та же: MIT или Apache 2.0, коммерческое использование без раскрытия кода. Контейнеров этих моделей пока нет. Перед сборкой сверяй лицензию на карточке конкретных весов: у одного семейства она иногда разная.
+
+VLM здесь устроены иначе, чем детекторы. На вход картинка, документ или короткое видео, на выход текст, координаты или разметка. Практичный контейнер — инференс и при необходимости LoRA. Шесть стадий `train → onnx → plots` для модели на несколько миллиардов параметров обычно не цель. Из текущего набора к VLM ближе всего LightOnOCR, но он заточен под текст документа, а не под общий вопрос по картинке.
+
+| Модель | Лицензия | Зачем в эту коллекцию |
+|---|---|---|
+| Florence-2 (base / large) | MIT | Первый кандидат. Одна маленькая модель закрывает подпись кадра, OCR, детекцию и grounding. ONNX реалистичнее, чем у моделей на 7B. |
+| Qwen2.5-VL 3B / 7B | Apache 2.0 | Сильный общий VLM: документы, видео, указание объектов. Более новое поколение Qwen-VL брать только если карточка весов остаётся Apache 2.0. |
+| SmolVLM2 | Apache 2.0 | Край и видео, от 256M до 2B. |
+| Granite-Docling | Apache 2.0 | Документ в структуру, рядом с LightOnOCR. |
+| Phi-4-multimodal | MIT | Компактная мультимодальная модель Microsoft. |
+
+Отдельно и не в основной список: PaliGemma и другие Gemma (лицензия Gemma), Llama-vision (лицензия Llama), предобученные веса InsightFace (некоммерческие).
+
+| Задача, которой нет | Модель | Лицензия | Зачем |
+|---|---|---|---|
+| Найти объект по текстовому запросу, без своего списка классов | GroundingDINO, OWLv2 | Apache 2.0 | Все текущие детекторы замкнуты на классы из датасета. YOLO-World не брать: GPL-3.0. |
+| Выделить объект по точке или рамке, вести маску по видео | SAM 2 | Apache 2.0 | Это не замена DeepLab: свои классы модель не учит. |
+| Повёрнутые рамки | MMRotate | Apache 2.0 | Аэрофото, строки текста, детали под углом. OBB из Ultralytics не брать: AGPL. |
+| Поиск похожего кадра | SigLIP 2, DINOv2, OpenCLIP | Apache 2.0 / MIT | Эмбеддинги картинки и текста. |
+| Сопоставление двух кадров | LightGlue, XFeat | Apache 2.0 | SuperPoint не брать: веса некоммерческие. |
+| Смаз и шум | NAFNet | MIT | Real-ESRGAN увеличивает кадр, смаз не убирает. |
+| Формулы в текст | UniMERNet | Apache 2.0 | Рядом с OCR, отдельная задача. |
+
+Не класть в коллекцию даже при хорошем качестве: Ultralytics YOLO (AGPL-3.0), YOLO-World (GPL-3.0), DUSt3R и исходный 3D Gaussian Splatting (некоммерческие), FLUX.1-dev и FLUX.2 9B (в контейнере FLUX это уже отмечено).
+
+Если добавлять контейнеры по одному, порядок такой: Florence-2, GroundingDINO, SAM 2, MMRotate, SigLIP 2.
+
 ## Лицензии
 ```
-Все 41 контейнер — commercial-clean. Можно использовать в закрытых коммерческих продуктах без раскрытия кода.
+Все 43 контейнера — commercial-clean. Можно использовать в закрытых коммерческих продуктах без раскрытия кода.
 
 |------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
 | Тип лицензии                 |                                                             Модели                                                                       |

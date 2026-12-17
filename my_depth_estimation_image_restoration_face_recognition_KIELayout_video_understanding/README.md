@@ -60,7 +60,7 @@ Landmarks: 106-point.
 Docker:
 
 bash
-docker build -f uniface_docker.dockerfile -t uniface .
+docker build -f uniface_docker -t uniface .
 
 # Детекция + распознавание
 docker run ... uniface python /workspace/inference.py --input /workspace/images
@@ -77,7 +77,7 @@ RetinaFace
 Docker:
 
 bash
-docker build -f retinaface_docker.dockerfile -t retinaface .
+docker build -f retinaface_docker -t retinaface .
 docker run ... retinaface python /workspace/inference.py --input /workspace/images
 Когда выбирать: если нужна только детекция лиц (без распознавания).
 
@@ -99,7 +99,7 @@ Metric fine-tunes: Indoor (Hypersim, до 20м), Outdoor (Virtual KITTI, до 80
 Docker:
 
 bash
-docker build -f depth_anything_docker.dockerfile -t depth-anything .
+docker build -f depth_anything_docker -t depth-anything .
 docker run ... -e DEPTH_SIZE=small depth-anything python /workspace/inference.py --input /workspace/images
 MiDaS
 Лицензия: MIT.
@@ -115,7 +115,7 @@ dpt-beit-large-512: ~6 fps, best quality.
 Docker:
 
 bash
-docker build -f midas_docker.dockerfile -t midas .
+docker build -f midas_docker -t midas .
 docker run ... -e DEPTH_SIZE=tiny midas python /workspace/inference.py --input /workspace/images
 Real-ESRGAN
 Лицензия: Apache 2.0 (MMagic).
@@ -125,7 +125,7 @@ Real-ESRGAN
 Docker:
 
 bash
-docker build -f real_esrgan_docker.dockerfile -t real-esrgan .
+docker build -f real_esrgan_docker -t real-esrgan .
 docker run ... -e INPUT_DIR=/workspace/images -e OUTPUT_DIR=/workspace/runs real-esrgan /workspace/inference.sh
 MMagic
 Лицензия: Apache 2.0.
@@ -135,7 +135,7 @@ MMagic
 Docker:
 
 bash
-docker build -f mmagic_docker.dockerfile -t mmagic .
+docker build -f mmagic_docker -t mmagic .
 docker run ... -e CONFIG=... -e CHECKPOINT=... mmagic /workspace/inference.sh
 LayoutParser
 Лицензия: Apache 2.0.
@@ -145,7 +145,7 @@ LayoutParser
 Docker:
 
 bash
-docker build -f layoutparser_docker.dockerfile -t layoutparser .
+docker build -f layoutparser_docker -t layoutparser .
 docker run ... layoutparser python /workspace/inference.py --input /workspace/images
 Table Transformer
 Лицензия: MIT.
@@ -155,7 +155,7 @@ Table Transformer
 Docker:
 
 bash
-docker build -f table_transformer_docker.dockerfile -t table-transformer .
+docker build -f table_transformer_docker -t table-transformer .
 docker run ... table-transformer python /workspace/inference.py --input /workspace/images
 MMAction2
 Лицензия: Apache 2.0.
@@ -167,7 +167,7 @@ MMAction2
 Docker:
 
 bash
-docker build -f mmaction2_docker.dockerfile -t mmaction2 .
+docker build -f mmaction2_docker -t mmaction2 .
 docker run ... mmaction2 /workspace/inference.sh
 VideoMAE
 Лицензия: Apache 2.0.
@@ -177,7 +177,7 @@ VideoMAE
 Docker:
 
 bash
-docker build -f videomae_docker.dockerfile -t videomae .
+docker build -f videomae_docker -t videomae .
 docker run ... videomae /workspace/inference.sh
 FLUX.2 [klein] 4B
 Лицензия: Apache 2.0 — коммерчески чистая, включая выходные изображения.
@@ -195,7 +195,7 @@ VRAM: 8.4 GB — работает на RTX 3090/4070.
 Docker:
 
 bash
-docker build -f flux_docker.dockerfile -t flux-klein .
+docker build -f flux_docker -t flux-klein .
 
 # Text-to-image (distilled, 4 steps)
 docker run -it --rm --gpus all --shm-size=8g \
@@ -231,7 +231,7 @@ Stable Diffusion XL
 Docker:
 
 bash
-docker build -f stable_diffusion_docker.dockerfile -t sdxl .
+docker build -f stable_diffusion_docker -t sdxl .
 
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/runs:/workspace/runs \
