@@ -1,68 +1,55 @@
-CV Detection Pipeline: 11 моделей для детекции объектов
+# CV Detection Pipeline: 11 моделей для детекции объектов
 Одиннадцать Docker-контейнеров для задач детекции объектов с permissive-лицензиями, позволяющими коммерческое использование без раскрытия кода.
 
 Каждый контейнер — это полностью автоматический пайплайн:
 
-text
+```text
 convert → train → test .pth → export .onnx → test .onnx → plots
+```
 Один docker run → на выходе готовая .onnx модель, логи и 4 графика.
 
-Содержание
-Обзор моделей
+## Содержание
 
-Структура проекта
+- Обзор моделей
+- Структура проекта
+- Требования
+- Быстрый старт
+- Подготовка данных
+- Подготовка директорий
+- YOLOv9 (MIT)
+- RF-DETR (Apache 2.0)
+- D-FINE (Apache 2.0)
+- MMDetection: модульный конструктор (Apache 2.0)
+- MMDetection3D: 3D-детекция (Apache 2.0)
+- Detectron2: Faster R-CNN (Apache 2.0)
+- Faster R-CNN в MMDetection (Apache 2.0)
+- Cascade R-CNN (Apache 2.0)
+- Double Head R-CNN (Apache 2.0)
+- MM-Grounding-DINO (Apache 2.0)
+- MMRotate (Apache 2.0)
+- Какую модель выбирать
+- Описание блоков кода
+- Что на выходе
+- Диагностика проблем
+- Лицензии
 
-Требования
+## Обзор моделей
+| # | Модель | Тип | Лицензия | Формат данных | Особенность |
+| --- | --- | --- | --- | --- | --- |
+| 1 | YOLOv9 | One-stage CNN | MIT | YOLO | Классика, знакомая архитектура |
+| 2 | RF-DETR | One-stage DETR | Apache 2.0 | COCO | SOTA качество, без NMS |
+| 3 | D-FINE | One-stage DETR | Apache 2.0 | COCO | Лёгкая, предсказуемая latency |
+| 4 | MMDetection | Модульный конструктор | Apache 2.0 | LabelMe→COCO | Перебор backbone/neck/head |
+| 5 | MMDetection3D | 3D-детекция | Apache 2.0 | KITTI | LiDAR + monocular + multi-modal |
+| 6 | Detectron2 | Two-stage (Faster R-CNN) | Apache 2.0 | COCO | Гибкий PyTorch-код |
+| 7 | Faster R-CNN (MMDetection) | Two-stage | Apache 2.0 | LabelMe→COCO | Тот же Faster, вход LabelMe, экспорт mmdeploy |
+| 8 | Cascade R-CNN | Two-stage, 3 стадии | Apache 2.0 | LabelMe→COCO | Точнее рамки: IoU 0.5, затем 0.6, затем 0.7 |
+| 9 | Double Head R-CNN | Two-stage | Apache 2.0 | LabelMe→COCO | +3.5 AP над Faster R-CNN |
+| 10 | MM-Grounding-DINO | Open-set, текст | Apache 2.0 | фраза на кадре | Без обучения своих классов, веса OpenMMLab |
+| 11 | MMRotate | Rotated box | Apache 2.0 | DOTA / свой конфиг | Объекты под углом |
 
-Быстрый старт
-
-Подготовка данных
-
-Подготовка директорий
-
-YOLOv9 (MIT)
-
-RF-DETR (Apache 2.0)
-
-D-FINE (Apache 2.0)
-
-MMDetection: модульный конструктор (Apache 2.0)
-
-MMDetection3D: 3D-детекция (Apache 2.0)
-
-Detectron2: Faster R-CNN (Apache 2.0)
-
-Faster R-CNN в MMDetection (Apache 2.0)
-
-Cascade R-CNN (Apache 2.0)
-
-Double Head R-CNN (Apache 2.0)
-
-Какую модель выбирать
-
-Описание блоков кода
-
-Что на выходе
-
-Диагностика проблем
-
-Лицензии
-
-Обзор моделей
-#	Модель	Тип	Лицензия	Формат данных	Особенность
-1	YOLOv9	One-stage CNN	MIT	YOLO	Классика, знакомая архитектура
-2	RF-DETR	One-stage DETR	Apache 2.0	COCO	SOTA качество, без NMS
-3	D-FINE	One-stage DETR	Apache 2.0	COCO	Лёгкая, предсказуемая latency
-4	MMDetection	Модульный конструктор	Apache 2.0	LabelMe→COCO	Перебор backbone/neck/head
-5	MMDetection3D	3D-детекция	Apache 2.0	KITTI	LiDAR + monocular + multi-modal
-6	Detectron2	Two-stage (Faster R-CNN)	Apache 2.0	COCO	Гибкий PyTorch-код
-7	Faster R-CNN (MMDetection)	Two-stage	Apache 2.0	LabelMe→COCO	Тот же Faster, вход LabelMe, экспорт mmdeploy
-8	Cascade R-CNN	Two-stage, 3 стадии	Apache 2.0	LabelMe→COCO	Точнее рамки: IoU 0.5, затем 0.6, затем 0.7
-9	Double Head R-CNN	Two-stage	Apache 2.0	LabelMe→COCO	+3.5 AP над Faster R-CNN
-10	MM-Grounding-DINO	Open-set, текст	Apache 2.0	фраза на кадре	Без обучения своих классов, веса OpenMMLab
-11	MMRotate	Rotated box	Apache 2.0	DOTA / свой конфиг	Объекты под углом
-Структура проекта
-text
+## Структура проекта
+```text
 .
 ├── yolov9_docker          # YOLOv9 (MIT)
 ├── rfdetr_docker          # RF-DETR (Apache 2.0)
@@ -84,37 +71,42 @@ text
 ├── output/                           # монтируется → /workspace/output (Detectron2)
 └── logs/                             # монтируется → /workspace/logs (логи, графики)
     └── plots/                        # графики PNG
-Требования
-GPU и драйверы
+```
+
+## Требования
+
+### GPU и драйверы
 Убедись, что nvidia-container-toolkit установлен и GPU доступен Docker'у:
 
-bash
+```bash
 docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
+```
 Если команда не выводит таблицу с GPU — внутри контейнера GPU не увидится, и пайплайн упадёт на этапе тренировки. Установи nvidia-container-toolkit по официальной инструкции и перезапусти Docker daemon.
 
-Shared memory
+### Shared memory
 Все контейнеры требуют --shm-size=8g минимум. Для MMDetection3D рекомендуется --shm-size=16g (работа с 3D-данными). Без этого DataLoader с num_workers > 0 упадёт с Bus error при больших батчах.
 
-Диск
+### Диск
 Запас свободного места на хосте — минимум 20 GB на датасет + чекпоинты. Для MMDetection3D — минимум 50 GB (KITTI датасет объёмный). Two-stage модели (Detectron2, Double Head) сохраняют больше чекпоинтов, чем one-stage.
 
-Версии (уже зафиксированы в образах)
-Модель	PyTorch	CUDA	Базовый образ
-YOLOv9 (MIT)	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-RF-DETR	2.6.0	12.6	pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
-D-FINE	2.6.0	12.6	pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
-MMDetection	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-MMDetection3D	2.6.0	12.6	pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
-Detectron2	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-Double Head	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-Faster R-CNN (MMDetection)	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-Cascade R-CNN	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
+## Версии (уже зафиксированы в образах)
+| Модель | PyTorch | CUDA | Базовый образ |
+| --- | --- | --- | --- |
+| YOLOv9 (MIT) | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| RF-DETR | 2.6.0 | 12.6 | pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel |
+| D-FINE | 2.6.0 | 12.6 | pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel |
+| MMDetection | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| MMDetection3D | 2.6.0 | 12.6 | pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel |
+| Detectron2 | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| Double Head | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| Faster R-CNN (MMDetection) | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| Cascade R-CNN | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
 ⚠️ YOLOv9, MMDetection, Detectron2, Faster R-CNN, Cascade R-CNN, Double Head жёстко завязаны на свои версии PyTorch. YOLOv9 — на torchvision.ops.nms из 0.11.0 и GradScaler из 1.10.0. MMDetection 2.27.0 — на mmcv-full 1.7.0 под torch 1.10.0 + cu113. Detectron2 v0.6 — на pre-built wheel под torch 1.10.0 + cu113. Не меняй базовые образы.
 
 ⚠️ MMDetection3D v1.0.0rc5 требует MMCV 2.x + MMDetection 3.x + PyTorch 2.x + spconv 2.x. Это другая ветка OpenMMLab, несовместимая с MMDetection 2.27.0. Не путай образы.
 
-Быстрый старт
-bash
+## Быстрый старт
+```bash
 # 1. Подготовка директорий
 mkdir -p datasets runs logs work_dirs output
 
@@ -138,11 +130,13 @@ docker run -it --rm --gpus all --shm-size=8g \
 # 4. Результат
 ls logs/plots/                          # графики
 ls runs/train/yolov9-mydata/weights/    # best.pt и best.onnx
-Подготовка данных
+```
+
+## Подготовка данных
 Формат датасета зависит от модели. Конвертируй данные заранее.
 
 YOLOv9 — YOLO-формат
-text
+```text
 datasets/mydata/
 ├── mydata.yaml              # конфиг: пути к train/val/test + имена классов
 ├── images/
@@ -153,9 +147,10 @@ datasets/mydata/
     ├── train/
     ├── val/
     └── test/
+```
 Пример mydata.yaml:
 
-yaml
+```yaml
 path: /workspace/datasets/mydata
 train: images/train
 val: images/val
@@ -165,10 +160,11 @@ names:
   0: start
   1: defect
   2: joint
+```
 Каждому изображению соответствует .txt-файл с разметкой в формате class_id x_center y_center width height (нормализованные координаты).
 
 RF-DETR и D-FINE — COCO-формат
-text
+```text
 datasets/mydata/
 ├── train/
 │   ├── _annotations.coco.json
@@ -179,6 +175,7 @@ datasets/mydata/
 └── test/
     ├── _annotations.coco.json
     └── *.jpg
+```
 Стандартный COCO-формат с полями images, annotations, categories. Roboflow экспортирует в этом формате «из коробки».
 
 ⚠️ D-FINE: в конфиге обязательно remap_mscoco_category: False, иначе категории будут маппиться на COCO-классы и обучение на кастомном датасете сломается.
@@ -186,7 +183,7 @@ datasets/mydata/
 MMDetection и Double Head — LabelMe JSON → VOC → COCO (автоматически)
 Контейнеры сами конвертируют данные на стадии 0/6. От тебя нужно только:
 
-text
+```text
 datasets/
 ├── obj.names                    # имена классов, по одному на строку
 ├── dp6/
@@ -199,6 +196,7 @@ datasets/
 │           └── *.jpg
 └── dp7/
     └── ...
+```
 Скрипт конвертации:
 
 Рекурсивно находит папки с *.json в datasets/.
@@ -213,14 +211,15 @@ MMDetection сам конвертирует VOC → COCO через pascal_voc.p
 
 Пример obj.names:
 
-text
+```text
 start
 defect
 joint
+```
 MMDetection3D — KITTI-формат
 MMDetection3D работает с 3D-данными: LiDAR-облака, калибровки, 2D-изображения.
 
-text
+```text
 datasets/kitti/
 ├── ImageSets/
 ├── training/
@@ -232,16 +231,18 @@ datasets/kitti/
     ├── calib/
     ├── image_2/
     └── velodyne/
+```
 Контейнер сам вызывает tools/create_data.py kitti для генерации info-файлов на стадии 0/3.
 
 Detectron2 — COCO-формат (автоматически)
 Detectron2-контейнер сам конвертирует LabelMe → COCO на стадии 0/6. Структура входа — та же, что у MMDetection. На выходе:
 
-text
+```text
 datasets/coco/
 ├── train/_annotations.coco.json + *.jpg
 ├── valid/_annotations.coco.json + *.jpg
 └── test/_annotations.coco.json + *.jpg
+```
 Конвертация из других форматов
 YOLO → COCO: через supervision (sv.DetectionDataset.from_yolo(...).as_coco()).
 
@@ -251,11 +252,12 @@ VOC → любой: supervision поддерживает from_pascal_voc.
 
 LabelMe → VOC/COCO: встроено в MMDetection, Double Head и Detectron2 контейнеры.
 
-Подготовка директорий
+## Подготовка директорий
 Создай папки на хосте заранее:
 
-bash
+```bash
 mkdir -p datasets runs logs work_dirs output
+```
 Если этого не сделать, Docker создаст их при монтировании с правами root. В результате:
 
 Писать в них из-под обычного пользователя будет нельзя.
@@ -266,19 +268,21 @@ mkdir -p datasets runs logs work_dirs output
 
 Все папки монтируются в контейнер:
 
-Хост	Контейнер	Что внутри
-./datasets	/workspace/datasets	Датасет
-./runs	/workspace/runs	ONNX, промежуточные артефакты
-./logs	/workspace/logs	Логи + графики в logs/plots/
-./work_dirs	/workspace/work_dirs	Чекпоинты MMDetection, MMDetection3D, Double Head
-./output	/workspace/output	Чекпоинты Detectron2
-YOLOv9 (MIT)
+| Хост | Контейнер | Что внутри |
+| --- | --- | --- |
+| ./datasets | /workspace/datasets | Датасет |
+| ./runs | /workspace/runs | ONNX, промежуточные артефакты |
+| ./logs | /workspace/logs | Логи + графики в logs/plots/ |
+| ./work_dirs | /workspace/work_dirs | Чекпоинты MMDetection, MMDetection3D, Double Head |
+| ./output | /workspace/output | Чекпоинты Detectron2 |
+
+## YOLOv9 (MIT)
 Репозиторий: MultimediaTechLab/YOLO (MIT-сборка)
 Веса: WongKinYiu/yolov9 releases (MIT)
 Базовый образ: pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f yolov9_docker -t yolov9-mit .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -293,24 +297,28 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e TEST_ANNOTATIONS=/workspace/datasets/test/_annotations.coco.json \
     -e TEST_IMAGES=/workspace/datasets/test \
     yolov9-mit
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-DATASET_CONFIG	да	—	Путь к data.yaml
-MODEL_CFG	нет	models/detect/yolov9-c.yaml	YAML архитектуры
-PRETRAINED_WEIGHTS	нет	weights/yolov9-c.pt	Стартовые веса
-BATCH	нет	4	Batch size
-EPOCHS	нет	300	Число эпох
-DEVICE	нет	0	GPU id
-RUN_NAME	нет	yolov9-custom	Имя запуска
-IMG_SIZE	нет	640	Размер входного изображения
-TEST_ANNOTATIONS	нет	datasets/test/_annotations.coco.json	COCO-аннотации для теста
-TEST_IMAGES	нет	datasets/test	Папка тестовых изображений
-RF-DETR (Apache 2.0)
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| DATASET_CONFIG | да | — | Путь к data.yaml |
+| MODEL_CFG | нет | models/detect/yolov9-c.yaml | YAML архитектуры |
+| PRETRAINED_WEIGHTS | нет | weights/yolov9-c.pt | Стартовые веса |
+| BATCH | нет | 4 | Batch size |
+| EPOCHS | нет | 300 | Число эпох |
+| DEVICE | нет | 0 | GPU id |
+| RUN_NAME | нет | yolov9-custom | Имя запуска |
+| IMG_SIZE | нет | 640 | Размер входного изображения |
+| TEST_ANNOTATIONS | нет | datasets/test/_annotations.coco.json | COCO-аннотации для теста |
+| TEST_IMAGES | нет | datasets/test | Папка тестовых изображений |
+
+## RF-DETR (Apache 2.0)
 Репозиторий: roboflow/rf-detr
 Базовый образ: pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f rfdetr_docker -t rfdetr .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -322,19 +330,23 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e EPOCHS=50 -e BATCH=4 \
     -e RUN_NAME=rfdetr-mydata \
     rfdetr
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-DATASET_DIR	да	—	Корень COCO-датасета
-MODEL_SIZE	нет	medium	base / medium / large
-EPOCHS	нет	50	Число эпох
-BATCH	нет	4	Batch size
-RUN_NAME	нет	rfdetr	Имя запуска
-D-FINE (Apache 2.0)
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| DATASET_DIR | да | — | Корень COCO-датасета |
+| MODEL_SIZE | нет | medium | base / medium / large |
+| EPOCHS | нет | 50 | Число эпох |
+| BATCH | нет | 4 | Batch size |
+| RUN_NAME | нет | rfdetr | Имя запуска |
+
+## D-FINE (Apache 2.0)
 Репозиторий: Peterande/D-FINE
 Базовый образ: pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f dfine_docker -t dfine .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -345,26 +357,31 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e GPUS=1 \
     -e RUN_NAME=dfine-mydata \
     dfine
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-CONFIG	да	—	Путь к YAML-конфигу датасета
-GPUS	нет	1	Число GPU (для torchrun)
-RUN_NAME	нет	dfine	Имя запуска
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| CONFIG | да | — | Путь к YAML-конфигу датасета |
+| GPUS | нет | 1 | Число GPU (для torchrun) |
+| RUN_NAME | нет | dfine | Имя запуска |
 ⚠️ Важно: в конфиге кастомного датасета обязательно remap_mscoco_category: False и правильное num_classes.
 
-MMDetection: модульный конструктор (Apache 2.0)
+## MMDetection: модульный конструктор (Apache 2.0)
 Репозиторий: open-mmlab/mmdetection v2.27.0
 Базовый образ: pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
 
-Что это даёт
+### Что это даёт
 MMDetection — платформа для сборки детекторов из независимых компонентов:
 
-Компонент	Назначение	Варианты
-Backbone	Извлечение признаков	CSPDarknet, ResNet, SwinTransformer, HRNet
-Neck	Обработка между backbone и head	YOLOXPAFPN, FPN, PAFPN, NASFPN
-Head	Предсказание bbox и классов	YOLOXHead, FCOSHead, ATSSHead, RetinaHead
-Сборка и запуск
-bash
+| Компонент | Назначение | Варианты |
+| --- | --- | --- |
+| Backbone | Извлечение признаков | CSPDarknet, ResNet, SwinTransformer, HRNet |
+| Neck | Обработка между backbone и head | YOLOXPAFPN, FPN, PAFPN, NASFPN |
+| Head | Предсказание bbox и классов | YOLOXHead, FCOSHead, ATSSHead, RetinaHead |
+
+### Сборка и запуск
+```bash
 docker build -f mmdet_yolox_docker -t mmdet-modular .
 
 # Дефолт (YOLOX-S: CSPDarknet + YOLOXPAFPN + YOLOXHead)
@@ -389,33 +406,38 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e CLASSES="start defect joint" \
     -e RUN_NAME=swin-atss \
     mmdet-modular
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-CONFIG	нет	—	Готовый конфиг. Если задан — генерация пропускается
-BACKBONE	нет	CSPDarknet	CSPDarknet / ResNet / SwinTransformer / HRNet
-NECK	нет	YOLOXPAFPN	YOLOXPAFPN / FPN / PAFPN / NASFPN
-HEAD	нет	YOLOXHead	YOLOXHead / FCOSHead / ATSSHead / RetinaHead
-NUM_CLASSES	нет	3	Число классов
-CLASSES	нет	class1 class2 class3	Список классов через пробел
-EPOCHS	нет	300	Число эпох
-BATCH	нет	8	Batch size
-WORKERS	нет	4	DataLoader workers
-IMG_SIZE	нет	640	Размер входного изображения
-GPUS	нет	1	Число GPU
-RUN_NAME	нет	mmdet_run	Имя запуска
-DATASETS_DIR	нет	/workspace/datasets	Корень с LabelMe JSON
-DATA_MAIN_FOLDER	нет	nlmk_dp_data	Имя подпапки для VOC
-OBJ_NAMES_FILE	нет	obj.names	Файл с классами
-SPLIT_SIZE	нет	0.05	Доля val при split
-RANDOM_STATE	нет	42	Seed для split
-DATA_ROOT	нет	/workspace/mmdetection/data/VOC2007	COCO-датасет
-Готовые комбинации (COCO mAP)
-Комбинация	mAP	Скорость	Для чего
-YOLOX-S (CSPDarknet + YOLOXPAFPN + YOLOXHead)	40.5%	⚡⚡⚡	Реалтайм, edge
-ATSS-R50 (ResNet50 + FPN + ATSSHead)	39.3%	⚡⚡	Anchor-free baseline
-FCOS-R50 (ResNet50 + FPN + FCOSHead)	38.5%	⚡⚡	Anchor-free, простой
-RetinaNet-R50 (ResNet50 + FPN + RetinaHead)	36.4%	⚡⚡	Классика
-Swin-ATSS (SwinTransformer + FPN + ATSSHead)	46.5%	⚡	Трансформерный SOTA
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| CONFIG | нет | — | Готовый конфиг. Если задан — генерация пропускается |
+| BACKBONE | нет | CSPDarknet | CSPDarknet / ResNet / SwinTransformer / HRNet |
+| NECK | нет | YOLOXPAFPN | YOLOXPAFPN / FPN / PAFPN / NASFPN |
+| HEAD | нет | YOLOXHead | YOLOXHead / FCOSHead / ATSSHead / RetinaHead |
+| NUM_CLASSES | нет | 3 | Число классов |
+| CLASSES | нет | class1 class2 class3 | Список классов через пробел |
+| EPOCHS | нет | 300 | Число эпох |
+| BATCH | нет | 8 | Batch size |
+| WORKERS | нет | 4 | DataLoader workers |
+| IMG_SIZE | нет | 640 | Размер входного изображения |
+| GPUS | нет | 1 | Число GPU |
+| RUN_NAME | нет | mmdet_run | Имя запуска |
+| DATASETS_DIR | нет | /workspace/datasets | Корень с LabelMe JSON |
+| DATA_MAIN_FOLDER | нет | nlmk_dp_data | Имя подпапки для VOC |
+| OBJ_NAMES_FILE | нет | obj.names | Файл с классами |
+| SPLIT_SIZE | нет | 0.05 | Доля val при split |
+| RANDOM_STATE | нет | 42 | Seed для split |
+| DATA_ROOT | нет | /workspace/mmdetection/data/VOC2007 | COCO-датасет |
+
+## Готовые комбинации (COCO mAP)
+| Комбинация | mAP | Скорость | Для чего |
+| --- | --- | --- | --- |
+| YOLOX-S (CSPDarknet + YOLOXPAFPN + YOLOXHead) | 40.5% | ⚡⚡⚡ | Реалтайм, edge |
+| ATSS-R50 (ResNet50 + FPN + ATSSHead) | 39.3% | ⚡⚡ | Anchor-free baseline |
+| FCOS-R50 (ResNet50 + FPN + FCOSHead) | 38.5% | ⚡⚡ | Anchor-free, простой |
+| RetinaNet-R50 (ResNet50 + FPN + RetinaHead) | 36.4% | ⚡⚡ | Классика |
+| Swin-ATSS (SwinTransformer + FPN + ATSSHead) | 46.5% | ⚡ | Трансформерный SOTA |
 ⚠️ Ограничения генератора
 YOLOXHead совместим с CSPDarknet + YOLOXPAFPN — родная связка. С другими backbone может не сойтись по in_channels.
 
@@ -425,17 +447,18 @@ SwinTransformer и HRNet не работают с YOLOXHead «из коробк�
 
 Для нестандартной комбинации — используй CONFIG и монтируй свой .py-файл.
 
-MMDetection3D: 3D-детекция (Apache 2.0)
+## MMDetection3D: 3D-детекция (Apache 2.0)
 Репозиторий: open-mmlab/mmdetection3d v1.0.0rc5
 Базовый образ: pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
 
-Что это даёт
+### Что это даёт
 MMDetection3D — OpenMMLab фреймворк для 3D-детекции объектов:
 
-Тип	Модели	Применение
-LiDAR	PointPillars, SECOND, CenterPoint	Автономное вождение
-Monocular	FCOS3D, PGD	3D по 2D-изображению
-Multi-modal	BEVFusion, UniAD	LiDAR + camera fusion
+| Тип | Модели | Применение |
+| --- | --- | --- |
+| LiDAR | PointPillars, SECOND, CenterPoint | Автономное вождение |
+| Monocular | FCOS3D, PGD | 3D по 2D-изображению |
+| Multi-modal | BEVFusion, UniAD | LiDAR + camera fusion |
 Ключевые цифры:
 
 CenterPoint — LiDAR-only, 0.53 mAP, 200 FPS на Jetson.
@@ -446,8 +469,8 @@ BEVFusion — multi-modal fusion, SOTA на nuScenes.
 
 ⚠️ Требует spconv 2.x для sparse convolutions (обязателен для SECOND, CenterPoint).
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f mmdetection3d_docker -t mmdet3d .
 
 docker run -it --rm --gpus all --shm-size=16g \
@@ -458,13 +481,16 @@ docker run -it --rm --gpus all --shm-size=16g \
     -e GPUS=1 \
     -e RUN_NAME=mmdet3d-kitti \
     mmdet3d
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-CONFIG	нет	configs/pointpillars/pointpillars_hv_secfpn_8xb6-160e_kitti-3d-3class.py	Конфиг MMDetection3D
-GPUS	нет	1	Число GPU (для dist_train)
-RUN_NAME	нет	mmdet3d	Имя запуска
-DATASETS_DIR	нет	/workspace/datasets	Корень с KITTI
-MMDET3D_DATA	нет	/workspace/mmdetection3d/data	Куда писать info-файлы
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| CONFIG | нет | configs/pointpillars/pointpillars_hv_secfpn_8xb6-160e_kitti-3d-3class.py | Конфиг MMDetection3D |
+| GPUS | нет | 1 | Число GPU (для dist_train) |
+| RUN_NAME | нет | mmdet3d | Имя запуска |
+| DATASETS_DIR | нет | /workspace/datasets | Корень с KITTI |
+| MMDET3D_DATA | нет | /workspace/mmdetection3d/data | Куда писать info-файлы |
 Формат данных
 KITTI-формат — стандарт для 3D-детекции. Включает:
 
@@ -487,15 +513,15 @@ AR/VR — 3D-реконструкция сцены.
 
 Промышленность — контроль объёмных объектов, складская логистика.
 
-Detectron2: Faster R-CNN (Apache 2.0)
+## Detectron2: Faster R-CNN (Apache 2.0)
 Репозиторий: facebookresearch/detectron2 v0.6
 Базовый образ: pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
 
-Что это даёт
+### Что это даёт
 Detectron2 — PyTorch-нативный two-stage детектор. Проще модифицировать, чем MMDetection: head/backbone/loss переписываются через наследование классов.
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f detectron2_docker -t detectron2-faster .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -507,18 +533,21 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e EPOCHS=12 \
     -e BATCH=2 \
     detectron2-faster
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-NUM_CLASSES	нет	3	Число классов
-EPOCHS	нет	12	Число эпох (аппроксимируется в MAX_ITER)
-BATCH	нет	2	Batch size
-WORKERS	нет	2	DataLoader workers
-BASE_LR	нет	0.00025	Learning rate
-MAX_ITER	нет	30000	Число итераций
-MODEL_CFG	нет	COCO-Detection/faster_rcnn_R_50_FPN_3x.yaml	Конфиг из Model Zoo
-IMG_SIZE	нет	640	Размер входного изображения
-COCO_DIR	нет	/workspace/datasets/coco	COCO-датасет
-OUTPUT_DIR	нет	/workspace/output	Куда писать чекпоинты
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| NUM_CLASSES | нет | 3 | Число классов |
+| EPOCHS | нет | 12 | Число эпох (аппроксимируется в MAX_ITER) |
+| BATCH | нет | 2 | Batch size |
+| WORKERS | нет | 2 | DataLoader workers |
+| BASE_LR | нет | 0.00025 | Learning rate |
+| MAX_ITER | нет | 30000 | Число итераций |
+| MODEL_CFG | нет | COCO-Detection/faster_rcnn_R_50_FPN_3x.yaml | Конфиг из Model Zoo |
+| IMG_SIZE | нет | 640 | Размер входного изображения |
+| COCO_DIR | нет | /workspace/datasets/coco | COCO-датасет |
+| OUTPUT_DIR | нет | /workspace/output | Куда писать чекпоинты |
 Когда выбирать
 Нужен один конкретный two-stage без экспериментов с архитектурой.
 
@@ -526,7 +555,7 @@ OUTPUT_DIR	нет	/workspace/output	Куда писать чекпоинты
 
 Готовые веса COCO для Faster R-CNN, Cascade R-CNN, Mask R-CNN.
 
-Double Head R-CNN (Apache 2.0)
+## Double Head R-CNN (Apache 2.0)
 Репозиторий: open-mmlab/mmdetection v2.27.0
 Базовый образ: pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
 
@@ -539,8 +568,8 @@ conv-head (4 свёртки) — лучше для регрессии bbox: ус
 
 Double Head совмещает: fc-head → classification, conv-head → bbox regression. Даёт +3.5 AP на ResNet-50 относительно Faster R-CNN.
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f double_head_docker -t double-head .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -554,16 +583,19 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e BATCH=2 \
     -e RUN_NAME=double-head \
     double-head
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-CONFIG	нет	—	Готовый конфиг (иначе генерируется)
-NUM_CLASSES	нет	3	Число классов
-CLASSES	нет	class1 class2 class3	Список классов
-EPOCHS	нет	12	Число эпох
-BATCH	нет	2	Batch size
-WORKERS	нет	2	DataLoader workers
-IMG_SIZE	нет	640	Размер входного изображения
-RUN_NAME	нет	double_head	Имя запуска
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| CONFIG | нет | — | Готовый конфиг (иначе генерируется) |
+| NUM_CLASSES | нет | 3 | Число классов |
+| CLASSES | нет | class1 class2 class3 | Список классов |
+| EPOCHS | нет | 12 | Число эпох |
+| BATCH | нет | 2 | Batch size |
+| WORKERS | нет | 2 | DataLoader workers |
+| IMG_SIZE | нет | 640 | Размер входного изображения |
+| RUN_NAME | нет | double_head | Имя запуска |
 Когда выбирать
 Задача с мелкими объектами или объектами, у которых важна точная локализация границ.
 
@@ -571,15 +603,15 @@ RUN_NAME	нет	double_head	Имя запуска
 
 Готовность к меньшей скорости (two-stage медленнее one-stage в 3–5 раз).
 
-Faster R-CNN в MMDetection (Apache 2.0)
+## Faster R-CNN в MMDetection (Apache 2.0)
 Репозиторий: open-mmlab/mmdetection v2.27.0
 Базовый образ: pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
 
-Что это даёт
+### Что это даёт
 Классический two-stage: RPN предлагает области, вторая голова классифицирует и уточняет рамку. От Detectron2 Faster R-CNN отличается стеком: LabelMe JSON конвертируется в VOC и COCO внутри контейнера, экспорт идёт через mmdeploy.
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f faster_rcnn_docker -t faster-rcnn-mmdet .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -593,32 +625,34 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e BATCH=2 \
     -e RUN_NAME=faster-rcnn \
     faster-rcnn-mmdet
+```
 
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-NUM_CLASSES	нет	3	Число классов
-CLASSES	нет	class1 class2 class3	Список классов через пробел
-EPOCHS	нет	12	Число эпох
-BATCH	нет	2	Batch size
-WORKERS	нет	2	DataLoader workers
-IMG_SIZE	нет	640	Размер входного изображения
-RUN_NAME	нет	faster-rcnn	Имя запуска
-CONFIG	нет	—	Готовый конфиг. Если задан, генерация пропускается
-DATASETS_DIR	нет	/workspace/datasets	Корень с LabelMe JSON
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| NUM_CLASSES | нет | 3 | Число классов |
+| CLASSES | нет | class1 class2 class3 | Список классов через пробел |
+| EPOCHS | нет | 12 | Число эпох |
+| BATCH | нет | 2 | Batch size |
+| WORKERS | нет | 2 | DataLoader workers |
+| IMG_SIZE | нет | 640 | Размер входного изображения |
+| RUN_NAME | нет | faster-rcnn | Имя запуска |
+| CONFIG | нет | — | Готовый конфиг. Если задан, генерация пропускается |
+| DATASETS_DIR | нет | /workspace/datasets | Корень с LabelMe JSON |
 
 Когда выбирать
 Нужен Faster R-CNN на той же разметке LabelMe, что у Double Head и модульного MMDetection.
 Нужен экспорт ONNX через mmdeploy, а не ручной wrapper Detectron2.
 
-Cascade R-CNN (Apache 2.0)
+## Cascade R-CNN (Apache 2.0)
 Репозиторий: open-mmlab/mmdetection v2.27.0
 Базовый образ: pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
 
-Что это даёт
+### Что это даёт
 Три последовательные головы. Первая учится на IoU 0.5, вторая на 0.6, третья на 0.7. Каждая уточняет рамку предыдущей. Имеет смысл, когда одного Faster R-CNN мало по точности границ.
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f cascade_rcnn_docker -t cascade-rcnn .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -632,6 +666,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e BATCH=2 \
     -e RUN_NAME=cascade-rcnn \
     cascade-rcnn
+```
 
 Переменные окружения — те же, что у Faster R-CNN (MMDetection). Дефолт EPOCHS здесь 20. Вход тот же: LabelMe JSON и obj.names.
 
@@ -639,23 +674,26 @@ docker run -it --rm --gpus all --shm-size=8g \
 Плотная сцена, объекты перекрываются, важна точная рамка.
 Скорость не критична: три стадии медленнее одного Faster R-CNN.
 
-Какую модель выбирать
-По задаче
-Задача	Рекомендация
-Real-time детекция (≥30 FPS)	YOLOv9, MMDetection YOLOX-S
-Максимальное качество на COCO	RF-DETR Medium
-Лёгкая модель для edge	D-FINE Nano
-Мелкие объекты в сложной сцене	Double Head, Cascade R-CNN, Detectron2 Faster R-CNN
-Точные рамки в плотной сцене	Cascade R-CNN
-LabelMe и mmdeploy без перебора архитектуры	Faster R-CNN (MMDetection)
-Эксперименты с архитектурой	MMDetection (перебор backbone/neck/head)
-Гибкая модификация head/loss	Detectron2
-3D-детекция (LiDAR)	MMDetection3D (CenterPoint, PointPillars)
-3D-детекция (monocular)	MMDetection3D (FCOS3D)
-3D multi-modal fusion	MMDetection3D (BEVFusion, UniAD)
-Сегментация + детекция	RF-DETR (RF-DETR-Seg)
-LabelMe-разметка «из коробки»	MMDetection, Faster R-CNN, Cascade R-CNN, Double Head, Detectron2
-По типу модели
+## Какую модель выбирать
+
+### По задаче
+| Задача | Рекомендация |
+| --- | --- |
+| Real-time детекция (≥30 FPS) | YOLOv9, MMDetection YOLOX-S |
+| Максимальное качество на COCO | RF-DETR Medium |
+| Лёгкая модель для edge | D-FINE Nano |
+| Мелкие объекты в сложной сцене | Double Head, Cascade R-CNN, Detectron2 Faster R-CNN |
+| Точные рамки в плотной сцене | Cascade R-CNN |
+| LabelMe и mmdeploy без перебора архитектуры | Faster R-CNN (MMDetection) |
+| Эксперименты с архитектурой | MMDetection (перебор backbone/neck/head) |
+| Гибкая модификация head/loss | Detectron2 |
+| 3D-детекция (LiDAR) | MMDetection3D (CenterPoint, PointPillars) |
+| 3D-детекция (monocular) | MMDetection3D (FCOS3D) |
+| 3D multi-modal fusion | MMDetection3D (BEVFusion, UniAD) |
+| Сегментация + детекция | RF-DETR (RF-DETR-Seg) |
+| LabelMe-разметка «из коробки» | MMDetection, Faster R-CNN, Cascade R-CNN, Double Head, Detectron2 |
+
+### По типу модели
 One-stage (YOLOv9, MMDetection one-stage, RF-DETR, D-FINE):
 
 Быстрые, real-time.
@@ -680,10 +718,10 @@ Two-stage (Detectron2 Faster R-CNN, Faster R-CNN MMDetection, Cascade R-CNN, Dou
 
 spconv 2.x для sparse convolutions.
 
-По лицензии
+### По лицензии
 Все девять моделей — permissive (MIT или Apache 2.0). Коммерческое использование без раскрытия кода разрешено.
 
-Описание блоков кода
+## Описание блоков кода
 Все контейнеры следуют единой структуре. Ниже — что делает каждый скрипт.
 
 00_convert.py — конвертация датасета
@@ -765,11 +803,12 @@ main() — обход тестового набора, сбор results, COCOeva
 05_plots.py — графики
 Что генерирует:
 
-График	Что показывает	Источник данных
-01_training_curves.png	Loss, mAP, P, R по эпохам	results.csv (YOLO) / лог тренировки
-02_pr_curves.png	PR-кривые, AUC-PR = AP	pycocotools COCOeval
-03_confusion_matrix.png	Какие классы путаются	supervision
-04_confidence_profile.png	P/R/F1 vs confidence threshold	Ручной расчёт
+| График | Что показывает | Источник данных |
+| --- | --- | --- |
+| 01_training_curves.png | Loss, mAP, P, R по эпохам | results.csv (YOLO) / лог тренировки |
+| 02_pr_curves.png | PR-кривые, AUC-PR = AP | pycocotools COCOeval |
+| 03_confusion_matrix.png | Какие классы путаются | supervision |
+| 04_confidence_profile.png | P/R/F1 vs confidence threshold | Ручной расчёт |
 AUC-PR — это не отдельная метрика, а и есть AP. pycocotools считает AP как площадь под PR-кривой.
 
 pipeline.sh — главный entrypoint
@@ -783,16 +822,18 @@ pipeline.sh — главный entrypoint
 
 Мастер-лог — первый файл, который нужно смотреть при проблеме:
 
-text
+```text
 [2026-03-30 14:23:11] [PIPELINE] STEP 2/6: Training started → logs/01_train.log
 [2026-03-30 16:45:33] [PIPELINE] STEP 2/6: Training finished in 8532s
 [2026-03-30 16:47:12] [PIPELINE] STEP 4/6: Export finished in 45s
 [2026-03-30 16:47:12] [PIPELINE]   ✓ ONNX created: /workspace/runs/.../best.onnx
+```
 При падении — увидишь FAILED at step X/6 (exit=N).
 
-Что на выходе
-Модели
-text
+## Что на выходе
+
+## Модели
+```text
 runs/
 ├── train/<RUN_NAME>/weights/     # YOLOv9, RF-DETR, D-FINE
 │   ├── best.pt
@@ -800,11 +841,12 @@ runs/
 │   └── best.onnx
 ├── onnx/model.onnx               # MMDetection, MMDetection3D, Detectron2, Double Head
 └── ...
+```
 Чекпоинты MMDetection, MMDetection3D и Double Head лежат в work_dirs/<RUN_NAME>/.
 Чекпоинты Detectron2 лежат в output/.
 
-Логи
-text
+## Логи
+```text
 logs/
 ├── 00_pipeline.log      # мастер-лог: все шаги с таймстампами и exit code
 ├── 00_prepare.log       # подготовка KITTI (MMDetection3D)
@@ -819,16 +861,19 @@ logs/
     ├── 02_pr_curves.png
     ├── 03_confusion_matrix.png
     └── 04_confidence_profile.png
-Как читать логи
+```
+
+### Как читать логи
 Первый файл при проблеме — 00_pipeline.log. Там видно, на каком шаге упало.
 
 Сравнение .pth vs .onnx:
 
-bash
+```bash
 grep "mAP@0.5" logs/02_test_pth.log logs/04_test_onnx.log
+```
 Если разница >0.5% — проблема в экспорте.
 
-Диагностика проблем
+## Диагностика проблем
 Bus error при тренировке
 Мало shared memory. Увеличь --shm-size до 16g или 32g. Для MMDetection3D рекомендуется 16g минимум.
 
@@ -863,8 +908,9 @@ Opset version. Попробуй opset=13 вместо 16/17.
 
 Execution provider. Проверь, что ONNX Runtime использует GPU:
 
-python
+```python
 print(session.get_providers())  # CUDAExecutionProvider должен быть первым
+```
 Preprocessing. Убедись, что в 04_test_onnx.py тот же ресайз, нормализация и порядок каналов, что и в .pth-тесте.
 
 MMDetection: экспорт ONNX падает с bbox_coder
@@ -891,13 +937,15 @@ Detectron2 Faster R-CNN возвращает list of dicts. В контейне�
 Permission denied при записи в runs/, logs/, work_dirs/, output/
 Docker создал папки с правами root. Решение:
 
-bash
+```bash
 sudo chown -R $USER:$USER runs logs work_dirs output
+```
 Создавай папки до первого docker run.
 
 Контейнер не видит GPU
-bash
+```bash
 docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
+```
 Если не работает — проблема в nvidia-container-toolkit.
 
 Тренировка падает на импортах
@@ -907,15 +955,16 @@ docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
 
 Для MMDetection3D — только pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel.
 
-Лицензии
-Модель			Лицензия кода	Лицензия весов	Коммерческое использование
-YOLOv9			MIT					MIT				✅ Да
-RF-DETR			Apache 2.0		Apache 2.0			✅ Да
-D-FINE			Apache 2.0		Apache 2.0			✅ Да
-MMDetection		Apache 2.0		Apache 2.0			✅ Да
-MMDetection3D	Apache 2.0		Apache 2.0			✅ Да
-Detectron2		Apache 2.0		Apache 2.0			✅ Да
-Faster R-CNN (MMDetection)	Apache 2.0		Apache 2.0			✅ Да
-Cascade R-CNN	Apache 2.0		Apache 2.0			✅ Да
-Double Head		Apache 2.0		Apache 2.0			✅ Да
+## Лицензии
+| Модель | Лицензия кода | Лицензия весов | Коммерческое использование |
+| --- | --- | --- | --- |
+| YOLOv9 | MIT | MIT | ✅ Да |
+| RF-DETR | Apache 2.0 | Apache 2.0 | ✅ Да |
+| D-FINE | Apache 2.0 | Apache 2.0 | ✅ Да |
+| MMDetection | Apache 2.0 | Apache 2.0 | ✅ Да |
+| MMDetection3D | Apache 2.0 | Apache 2.0 | ✅ Да |
+| Detectron2 | Apache 2.0 | Apache 2.0 | ✅ Да |
+| Faster R-CNN (MMDetection) | Apache 2.0 | Apache 2.0 | ✅ Да |
+| Cascade R-CNN | Apache 2.0 | Apache 2.0 | ✅ Да |
+| Double Head | Apache 2.0 | Apache 2.0 | ✅ Да |
 Все девять образов можно использовать в закрытых коммерческих продуктах без юридических рисков.

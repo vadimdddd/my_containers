@@ -1,42 +1,46 @@
-CV Classification & Anomaly Detection & Generation Pipeline
+# CV Classification & Anomaly Detection & Generation Pipeline
 Пять Docker-контейнеров для задач классификации, поиска аномалий и генерации изображений.
 
-Обзор
-#	Модель	Задача	Лицензия	Особенность
-1	timm	Классификация	Apache 2.0	800+ моделей, простой API
-2	MMPretrain	Классификация	Apache 2.0	Модульный конструктор
-3	Anomalib	Anomaly detection	Apache 2.0	15+ алгоритмов, PatchCore
-4	PatchCore	Anomaly detection	Apache 2.0	Standalone, WideResNet-50
-5	BigGAN	Class-conditional генерация	MIT	FID 36.94, ImageNet
-timm
+## Обзор
+| # | Модель | Задача | Лицензия | Особенность |
+| --- | --- | --- | --- | --- |
+| 1 | timm | Классификация | Apache 2.0 | 800+ моделей, простой API |
+| 2 | MMPretrain | Классификация | Apache 2.0 | Модульный конструктор |
+| 3 | Anomalib | Anomaly detection | Apache 2.0 | 15+ алгоритмов, PatchCore |
+| 4 | PatchCore | Anomaly detection | Apache 2.0 | Standalone, WideResNet-50 |
+| 5 | BigGAN | Class-conditional генерация | MIT | FID 36.94, ImageNet |
+
+## timm
 Лицензия: Apache 2.0.
 
 Что это: библиотека с 800+ предобученными моделями для классификации. timm.create_model('resnet50', pretrained=True) — и модель готова [citation:13].
 
 Docker:
 
-bash
+```bash
 docker build -f timm_docker -t timm-cls .
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/runs:/workspace/runs \
     -e MODEL_NAME=resnet50 -e EPOCHS=20 \
     timm-cls
+```
 Когда выбирать: быстрый прототип, одна модель, гибкость.
 
-MMPretrain
+## MMPretrain
 Лицензия: Apache 2.0.
 
 Что это: классификация от OpenMMLab. Fine-tuning через config inheritance: копируешь базовый конфиг, меняешь num_classes и frozen_stages.
 
 Docker:
 
-bash
+```bash
 docker build -f mmpretrain_docker -t mmpretrain .
 docker run ... -e CONFIG=configs/resnet/resnet50_8xb32_in1k.py mmpretrain
+```
 Когда выбирать: если ты уже в OpenMMLab, нужна модульность.
 
-Anomalib
+## Anomalib
 Лицензия: Apache 2.0.
 
 Что это: Intel-фреймворк для anomaly detection. Обучение только на нормальных данных, поиск дефектов без разметки.
@@ -49,12 +53,13 @@ Robust к domain shift.
 
 Docker:
 
-bash
+```bash
 docker build -f anomalib_docker -t anomalib .
 docker run ... -e ANOMALIB_MODEL=Patchcore -e CATEGORY=default anomalib
+```
 Когда выбирать: промышленный контроль качества, дефекты редки, разметка сложна.
 
-PatchCore (standalone)
+## PatchCore (standalone)
 Лицензия: Apache 2.0.
 
 Что это: чистая реализация PatchCore без Anomalib. Полезно для кастомизации.
@@ -71,12 +76,13 @@ Anomaly score = max distance до nearest neighbour.
 
 Docker:
 
-bash
+```bash
 docker build -f patchcore_docker -t patchcore .
 docker run ... patchcore
+```
 Когда выбирать: нужна кастомизация алгоритма.
 
-BigGAN
+## BigGAN
 Лицензия: MIT.
 
 Что это: class-conditional GAN 2018 года от DeepMind. Управляешь классом объекта через embedding — модель генерирует изображения заданного класса.
@@ -95,7 +101,7 @@ PSNR 28.12 (против 22.15).
 
 Docker:
 
-bash
+```bash
 docker build -f biggan_docker -t biggan .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -103,6 +109,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/logs:/workspace/logs \
     -e CLASS_ID=207 \
     biggan python /workspace/generate.py --class-id 207 --num-images 4
+```
 Когда выбирать:
 
 Class-conditional генерация.
@@ -115,19 +122,22 @@ Baseline для сравнения с diffusion-моделями.
 
 ⚠️ BigGAN vs DCGAN: BigGAN даёт значительно лучшее качество (FID 36.94 против 67.82), более разнообразные изображения и лучше работает на сложных классах. DCGAN стоит использовать только для обучения/экспериментов — для production бери BigGAN.
 
-Какую модель выбирать
-Задача	Рекомендация
-Классификация: быстрый прототип	timm
-Классификация: OpenMMLab	MMPretrain
-Anomaly detection: production	Anomalib
-Anomaly detection: кастомизация	PatchCore standalone
-Class-conditional генерация	BigGAN
-Аугментация данных через генерацию	BigGAN
-Лицензии
-Модель		Лицензия	Коммерческое использование
-timm		Apache 2.0		✅ Да
-MMPretrain	Apache 2.0		✅ Да
-Anomalib	Apache 2.0		✅ Да
-PatchCore	Apache 2.0		✅ Да
-BigGAN			MIT			✅ Да
+## Какую модель выбирать
+| Задача | Рекомендация |
+| --- | --- |
+| Классификация: быстрый прототип | timm |
+| Классификация: OpenMMLab | MMPretrain |
+| Anomaly detection: production | Anomalib |
+| Anomaly detection: кастомизация | PatchCore standalone |
+| Class-conditional генерация | BigGAN |
+| Аугментация данных через генерацию | BigGAN |
+
+## Лицензии
+| Модель | Лицензия | Коммерческое использование |
+| --- | --- | --- |
+| timm | Apache 2.0 | ✅ Да |
+| MMPretrain | Apache 2.0 | ✅ Да |
+| Anomalib | Apache 2.0 | ✅ Да |
+| PatchCore | Apache 2.0 | ✅ Да |
+| BigGAN | MIT | ✅ Да |
 Все пять — permissive (MIT или Apache 2.0). Коммерческое использование разрешено без раскрытия кода.

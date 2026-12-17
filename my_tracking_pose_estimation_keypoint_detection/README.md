@@ -27,21 +27,23 @@
 ```bash
 docker build -f bytetrack_docker -t bytetrack .
 docker run ... bytetrack python /workspace/track.py --video input.mp4
+```
 Когда выбирать: подсчёт объектов, анализ трафика, поведенческая аналитика.
 
-MMTracking
+## MMTracking
 Лицензия: Apache 2.0.
 
 Что это: модульный трекер от OpenMMLab. MOT (SORT, DeepSORT, ByteTrack, QDTrack), SOT (SiameseRPN, STARK), VID .
 
 Docker:
 
-bash
+```bash
 docker build -f mmtracking_docker -t mmtracking .
 docker run ... -e CONFIG=configs/mot/deepsort/... mmtracking
+```
 Когда выбирать: если ты уже в OpenMMLab, нужна модульность.
 
-MMPose
+## MMPose
 Лицензия: Apache 2.0.
 
 Что это: модульный pose estimation. 2D body (COCO 17 keypoints), face, hand, animal .
@@ -54,12 +56,13 @@ HRNet-W48: 75.1 AP (COCO)
 
 Docker:
 
-bash
+```bash
 docker build -f mmpose_docker -t mmpose .
 docker run ... -e NUM_KEYPOINTS=17 mmpose
+```
 Когда выбирать: если нужна модульность и поддержка разных keypoint конфигураций.
 
-RTMPose
+## RTMPose
 Лицензия: Apache 2.0.
 
 Что это: real-time multi-person pose estimation. CSPNeXt backbone + SimCC head .
@@ -74,12 +77,13 @@ RTMPose-l: 76.7 AP
 
 Docker:
 
-bash
+```bash
 docker build -f rtmpose_docker -t rtmpose .
 docker run ... rtmpose python /workspace/inference.py --video input.mp4
+```
 Когда выбирать: real-time pose, edge deployment.
 
-MMPose Keypoint (custom)
+## MMPose Keypoint (custom)
 Лицензия: Apache 2.0.
 
 Что это: MMPose с кастомным датасетом. Для любых точек на объектах (не только human pose) .
@@ -88,12 +92,13 @@ MMPose Keypoint (custom)
 
 Docker:
 
-bash
+```bash
 docker build -f mmpose_keypoint_docker -t mmpose-keypoint .
 docker run ... -e NUM_KEYPOINTS=4 -e KEYPOINT_NAMES="corner_tl corner_tr corner_bl corner_br" mmpose-keypoint
+```
 Когда выбирать: промышленная метрология, робототехника (захват), аугментация.
 
-Detectron2 Keypoint R-CNN
+## Detectron2 Keypoint R-CNN
 Лицензия: Apache 2.0.
 
 Что это: Faster R-CNN + KeypointHead. Для keypoint detection .
@@ -102,18 +107,21 @@ Detectron2 Keypoint R-CNN
 
 Docker:
 
-bash
+```bash
 docker build -f detectron2_keypoint_docker -t detectron2-kpts .
 docker run ... -e NUM_KEYPOINTS=4 detectron2-kpts
+```
 Когда выбирать: если нужен один класс объектов с keypoints.
 
-Какую модель выбирать
-Задача	Рекомендация
-Трекинг: production	ByteTrack
-Трекинг: OpenMMLab	MMTracking
-Pose: модульность	MMPose
-Pose: real-time	RTMPose
-Custom keypoints (multi-class)	MMPose Keypoint
-Custom keypoints (one-class)	Detectron2 Keypoint
-Лицензии
+## Какую модель выбирать
+| Задача | Рекомендация |
+| --- | --- |
+| Трекинг: production | ByteTrack |
+| Трекинг: OpenMMLab | MMTracking |
+| Pose: модульность | MMPose |
+| Pose: real-time | RTMPose |
+| Custom keypoints (multi-class) | MMPose Keypoint |
+| Custom keypoints (one-class) | Detectron2 Keypoint |
+
+## Лицензии
 Все шесть — MIT или Apache 2.0. Коммерческое использование разрешено.

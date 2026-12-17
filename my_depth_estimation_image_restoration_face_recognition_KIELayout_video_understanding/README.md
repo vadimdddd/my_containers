@@ -1,20 +1,21 @@
-CV Group 3: Depth, Restoration, Face, KIE, Video, Generative
+# CV Group 3: Depth, Restoration, Face, KIE, Video, Generative
 Двенадцать Docker-контейнеров для depth estimation, restoration, face recognition, KIE/layout, video understanding и генерации изображений.
 
-Обзор
-#	Модель	Задача	Лицензия	Особенность
-1	Depth Anything V2	Depth estimation	Apache 2.0	SOTA 2024, 25M–335M params
-2	MiDaS	Depth estimation	MIT	Intel ISL, лёгкий
-3	Real-ESRGAN	Restoration	Apache 2.0	Blind super-resolution
-4	MMagic	Restoration	Apache 2.0	Полный тулкит
-5	UniFace	Face recognition	MIT	All-in-one: detection + recognition + landmarks
-6	RetinaFace	Face detection	MIT	Только детекция + landmarks
-7	LayoutParser	Layout analysis	Apache 2.0	Структура документов
-8	Table Transformer	Table recognition	MIT	Microsoft TATR
-9	MMAction2	Video understanding	Apache 2.0	OpenMMLab тулкит
-10	VideoMAE	Video understanding	Apache 2.0	Self-supervised
-11	FLUX.2 [klein] 4B	Text-to-image + editing	Apache 2.0	Sub-second inference, 8.4 GB VRAM
-12	Stable Diffusion XL	Text-to-image	CreativeML Open RAIL++-M	Максимальная кастомизация
+## Обзор
+| # | Модель | Задача | Лицензия | Особенность |
+| --- | --- | --- | --- | --- |
+| 1 | Depth Anything V2 | Depth estimation | Apache 2.0 | SOTA 2024, 25M–335M params |
+| 2 | MiDaS | Depth estimation | MIT | Intel ISL, лёгкий |
+| 3 | Real-ESRGAN | Restoration | Apache 2.0 | Blind super-resolution |
+| 4 | MMagic | Restoration | Apache 2.0 | Полный тулкит |
+| 5 | UniFace | Face recognition | MIT | All-in-one: detection + recognition + landmarks |
+| 6 | RetinaFace | Face detection | MIT | Только детекция + landmarks |
+| 7 | LayoutParser | Layout analysis | Apache 2.0 | Структура документов |
+| 8 | Table Transformer | Table recognition | MIT | Microsoft TATR |
+| 9 | MMAction2 | Video understanding | Apache 2.0 | OpenMMLab тулкит |
+| 10 | VideoMAE | Video understanding | Apache 2.0 | Self-supervised |
+| 11 | FLUX.2 [klein] 4B | Text-to-image + editing | Apache 2.0 | Sub-second inference, 8.4 GB VRAM |
+| 12 | Stable Diffusion XL | Text-to-image | CreativeML Open RAIL++-M | Максимальная кастомизация |
 Face Recognition: почему UniFace, а не InsightFace
 Проблема с InsightFace:
 
@@ -42,7 +43,7 @@ Apache 2.0, commercial-permissive.
 
 Итог: Для полного commercial-clean пайплайна (детекция + распознавание + landmarks) — UniFace. Если нужен только recognition и есть свой детектор — SFace.
 
-UniFace
+## UniFace
 Лицензия: MIT.
 
 Что это: all-in-one face analysis toolkit: детекция, распознавание, landmarks, возраст/пол/эмоции, anti-spoofing, трекинг, парсинг.
@@ -59,7 +60,7 @@ Landmarks: 106-point.
 
 Docker:
 
-bash
+```bash
 docker build -f uniface_docker -t uniface .
 
 # Детекция + распознавание
@@ -67,21 +68,23 @@ docker run ... uniface python /workspace/inference.py --input /workspace/images
 
 # Верификация (сравнение двух лиц)
 docker run ... uniface python /workspace/verify.py --img1 a.jpg --img2 b.jpg
+```
 Когда выбирать: полный face-пайплайн для коммерческого продукта.
 
-RetinaFace
+## RetinaFace
 Лицензия: MIT.
 
 Что это: single-stage face detector с 5 landmarks. Только детекция, без recognition.
 
 Docker:
 
-bash
+```bash
 docker build -f retinaface_docker -t retinaface .
 docker run ... retinaface python /workspace/inference.py --input /workspace/images
+```
 Когда выбирать: если нужна только детекция лиц (без распознавания).
 
-Depth Anything V2
+## Depth Anything V2
 Лицензия: Apache 2.0.
 
 Что это: SOTA monocular depth estimation 2024. DINOv2 encoder + DPT head. Нативный вход 518×518.
@@ -98,10 +101,12 @@ Metric fine-tunes: Indoor (Hypersim, до 20м), Outdoor (Virtual KITTI, до 80
 
 Docker:
 
-bash
+```bash
 docker build -f depth_anything_docker -t depth-anything .
 docker run ... -e DEPTH_SIZE=small depth-anything python /workspace/inference.py --input /workspace/images
-MiDaS
+```
+
+## MiDaS
 Лицензия: MIT.
 
 Что это: классический depth estimator от Intel ISL. DPT head + Swin/BEiT backbone.
@@ -114,50 +119,60 @@ dpt-beit-large-512: ~6 fps, best quality.
 
 Docker:
 
-bash
+```bash
 docker build -f midas_docker -t midas .
 docker run ... -e DEPTH_SIZE=tiny midas python /workspace/inference.py --input /workspace/images
-Real-ESRGAN
+```
+
+## Real-ESRGAN
 Лицензия: Apache 2.0 (MMagic).
 
 Что это: blind super-resolution для real-world изображений. Обучен на синтетических деградациях. RRDB generator + U-Net discriminator.
 
 Docker:
 
-bash
+```bash
 docker build -f real_esrgan_docker -t real-esrgan .
 docker run ... -e INPUT_DIR=/workspace/images -e OUTPUT_DIR=/workspace/runs real-esrgan /workspace/inference.sh
-MMagic
+```
+
+## MMagic
 Лицензия: Apache 2.0.
 
 Что это: OpenMMLab тулкит для restoration, generation, matting. Поддерживает Real-ESRGAN, ESRGAN, BasicVSR, StyleGAN и др.
 
 Docker:
 
-bash
+```bash
 docker build -f mmagic_docker -t mmagic .
 docker run ... -e CONFIG=... -e CHECKPOINT=... mmagic /workspace/inference.sh
-LayoutParser
+```
+
+## LayoutParser
 Лицензия: Apache 2.0.
 
 Что это: документ layout analysis. Определяет блоки: Text, Title, List, Table, Figure.
 
 Docker:
 
-bash
+```bash
 docker build -f layoutparser_docker -t layoutparser .
 docker run ... layoutparser python /workspace/inference.py --input /workspace/images
-Table Transformer
+```
+
+## Table Transformer
 Лицензия: MIT.
 
 Что это: Microsoft TATR — detection + structure recognition таблиц.
 
 Docker:
 
-bash
+```bash
 docker build -f table_transformer_docker -t table-transformer .
 docker run ... table-transformer python /workspace/inference.py --input /workspace/images
-MMAction2
+```
+
+## MMAction2
 Лицензия: Apache 2.0.
 
 Что это: OpenMMLab тулкит для video understanding: action recognition, temporal detection, spatio-temporal detection.
@@ -166,20 +181,24 @@ MMAction2
 
 Docker:
 
-bash
+```bash
 docker build -f mmaction2_docker -t mmaction2 .
 docker run ... mmaction2 /workspace/inference.sh
-VideoMAE
+```
+
+## VideoMAE
 Лицензия: Apache 2.0.
 
 Что это: masked autoencoder для видео. Входит в MMAction2.
 
 Docker:
 
-bash
+```bash
 docker build -f videomae_docker -t videomae .
 docker run ... videomae /workspace/inference.sh
-FLUX.2 [klein] 4B
+```
+
+## FLUX.2 [klein] 4B
 Лицензия: Apache 2.0 — коммерчески чистая, включая выходные изображения.
 
 Что это: самая быстрая и компактная модель из семейства FLUX. 4B параметров, rectified flow transformer. Генерация + редактирование в одной архитектуре.
@@ -194,7 +213,7 @@ VRAM: 8.4 GB — работает на RTX 3090/4070.
 
 Docker:
 
-bash
+```bash
 docker build -f flux_docker -t flux-klein .
 
 # Text-to-image (distilled, 4 steps)
@@ -213,6 +232,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     flux-klein python /workspace/edit.py \
         --prompt "Remove the defect, restore clean metal surface" \
         --image /workspace/images/defect.jpg
+```
 Когда выбирать:
 
 Быстрая генерация + редактирование.
@@ -223,14 +243,14 @@ Sub-second latency.
 
 Image-to-image задачи (удаление дефектов, inpainting).
 
-Stable Diffusion XL
+## Stable Diffusion XL
 Лицензия: CreativeML Open RAIL++-M — коммерчески разрешена с ограничениями (запрещено генерировать незаконный/вредоносный контент).
 
 Что это: самая кастомизируемая open-source модель. LoRA, ControlNet, Inpainting, тысячи community-моделей. SDXL base + refiner ensemble даёт значительно лучшее качество, чем SD 1.5/2.1.
 
 Docker:
 
-bash
+```bash
 docker build -f stable_diffusion_docker -t sdxl .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -240,6 +260,7 @@ docker run -it --rm --gpus all --shm-size=8g \
         --prompt "Industrial defect on steel surface, macro, high detail" \
         --steps 40 \
         --output /workspace/runs/sdxl_defect.png
+```
 Когда выбирать:
 
 Кастомизация (LoRA/ControlNet).
@@ -250,38 +271,40 @@ Community-модели (fine-tunes под конкретные домены).
 
 Когда нужен ControlNet для точного контроля композиции.
 
-Какую модель выбирать
-Задача	Рекомендация
-Depth: SOTA качество	Depth Anything V2 Large
-Depth: real-time	Depth Anything V2 Small
-Depth: минимум VRAM	MiDaS tiny
-Restoration: real-world	Real-ESRGAN
-Restoration: полный тулкит	MMagic
-Face: полный пайплайн (коммерция)	UniFace
-Face: только детекция	RetinaFace
-Face: только recognition (свой детектор)	SFace (OpenCV Zoo)
-Layout analysis	LayoutParser
-Table recognition	Table Transformer
-Video: OpenMMLab	MMAction2
-Video: self-supervised	VideoMAE
-Text-to-image: коммерция + скорость	FLUX.2 [klein] 4B
-Text-to-image: кастомизация	Stable Diffusion XL
-Image editing	FLUX.2 [klein] 4B
-Аугментация через генерацию	FLUX.2 [klein] 4B или SDXL
+## Какую модель выбирать
+| Задача | Рекомендация |
+| --- | --- |
+| Depth: SOTA качество | Depth Anything V2 Large |
+| Depth: real-time | Depth Anything V2 Small |
+| Depth: минимум VRAM | MiDaS tiny |
+| Restoration: real-world | Real-ESRGAN |
+| Restoration: полный тулкит | MMagic |
+| Face: полный пайплайн (коммерция) | UniFace |
+| Face: только детекция | RetinaFace |
+| Face: только recognition (свой детектор) | SFace (OpenCV Zoo) |
+| Layout analysis | LayoutParser |
+| Table recognition | Table Transformer |
+| Video: OpenMMLab | MMAction2 |
+| Video: self-supervised | VideoMAE |
+| Text-to-image: коммерция + скорость | FLUX.2 [klein] 4B |
+| Text-to-image: кастомизация | Stable Diffusion XL |
+| Image editing | FLUX.2 [klein] 4B |
+| Аугментация через генерацию | FLUX.2 [klein] 4B или SDXL |
 
 Лицензии (сводка)
-Модель					Лицензия		Коммерческое использование
-Depth Anything V2		Apache 2.0				✅ Да
-MiDaS						MIT					✅ Да
-Real-ESRGAN				Apache 2.0				✅ Да
-MMagic					Apache 2.0				✅ Да
-UniFace						MIT					✅ Да
-RetinaFace					MIT					✅ Да
-SFace (OpenCV Zoo)		Apache 2.0				✅ Да
-LayoutParser			Apache 2.0				✅ Да
-Table Transformer			MIT					✅ Да
-MMAction2				Apache 2.0				✅ Да
-VideoMAE				Apache 2.0				✅ Да
-FLUX.2 [klein] 4B		Apache 2.0				✅ Да
-Stable Diffusion XL	CreativeML Open RAIL++-M	✅ Да (с ограничениями)
+| Модель | Лицензия | Коммерческое использование |
+| --- | --- | --- |
+| Depth Anything V2 | Apache 2.0 | ✅ Да |
+| MiDaS | MIT | ✅ Да |
+| Real-ESRGAN | Apache 2.0 | ✅ Да |
+| MMagic | Apache 2.0 | ✅ Да |
+| UniFace | MIT | ✅ Да |
+| RetinaFace | MIT | ✅ Да |
+| SFace (OpenCV Zoo) | Apache 2.0 | ✅ Да |
+| LayoutParser | Apache 2.0 | ✅ Да |
+| Table Transformer | MIT | ✅ Да |
+| MMAction2 | Apache 2.0 | ✅ Да |
+| VideoMAE | Apache 2.0 | ✅ Да |
+| FLUX.2 [klein] 4B | Apache 2.0 | ✅ Да |
+| Stable Diffusion XL | CreativeML Open RAIL++-M | ✅ Да (с ограничениями) |
 Все модели в этой группе — commercial-clean (с учётом ограничений Stable Diffusion на вредоносный контент).

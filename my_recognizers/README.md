@@ -65,7 +65,9 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/runs:/workspace/runs \
     lightonocr python /workspace/finetune_lora.py --data /workspace/datasets
-PaddleOCR
+```
+
+## PaddleOCR
 Лицензия: Apache 2.0.
 
 Что это: тулкит для традиционного OCR. Детектор текста (DB) + распознаватель (CRNN/SVTR).
@@ -96,7 +98,7 @@ paddleocr-vl:latest-amd-gpu (~15 GB) .
 
 Docker:
 
-bash
+```bash
 docker build -f paddleocr_docker -t paddleocr .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -104,7 +106,9 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/logs:/workspace/logs \
     -e TASK=det \
     paddleocr
-MMOCR
+```
+
+## MMOCR
 Лицензия: Apache 2.0.
 
 Что это: модульный OCR-конструктор от OpenMMLab. Тот же принцип, что у MMDetection/MMSegmentation.
@@ -137,7 +141,7 @@ OneMinusNEDMetric — 1-N.E.D (normalized edit distance) .
 
 Docker:
 
-bash
+```bash
 docker build -f mmocr_docker -t mmocr .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -145,17 +149,22 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/work_dirs:/workspace/work_dirs \
     -e CONFIG=configs/textrecog/crnn/crnn_nlmk_chvk_dataset.py \
     mmocr
-Какую модель выбирать
-Задача	Рекомендация
-End-to-end OCR документов	LightOnOCR-2-1B
-Промышленный OCR с ONNX	PaddleOCR
-Модульность, CRNN, SAR, SEG	MMOCR
-Мультиязычные документы	LightOnOCR или PaddleOCR
-Файн-тюнинг на кастомные данные	MMOCR (проще), LightOnOCR (LoRA)
-Мелкий текст, строки	MMOCR CRNN
-Лицензии
-Модель	Лицензия	Коммерческое использование
-LightOnOCR-2-1B	Apache 2.0	✅ Да
-PaddleOCR	Apache 2.0	✅ Да
-MMOCR	Apache 2.0	✅ Да
+```
+
+## Какую модель выбирать
+| Задача | Рекомендация |
+| --- | --- |
+| End-to-end OCR документов | LightOnOCR-2-1B |
+| Промышленный OCR с ONNX | PaddleOCR |
+| Модульность, CRNN, SAR, SEG | MMOCR |
+| Мультиязычные документы | LightOnOCR или PaddleOCR |
+| Файн-тюнинг на кастомные данные | MMOCR (проще), LightOnOCR (LoRA) |
+| Мелкий текст, строки | MMOCR CRNN |
+
+## Лицензии
+| Модель | Лицензия | Коммерческое использование |
+| --- | --- | --- |
+| LightOnOCR-2-1B | Apache 2.0 | ✅ Да |
+| PaddleOCR | Apache 2.0 | ✅ Да |
+| MMOCR | Apache 2.0 | ✅ Да |
 Все три контейнера можно использовать в закрытых коммерческих продуктах.

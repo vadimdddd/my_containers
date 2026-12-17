@@ -3,9 +3,9 @@
 Восемь Docker-контейнеров для задач сегментации с **permissive-лицензиями**, позволяющими коммерческое использование без раскрытия кода.
 
 Каждый контейнер — это **полностью автоматический пайплайн**:
+```text
 convert → train → test .pth → export .onnx → test .onnx → plots
-
-text
+```
 
 Один `docker run` → на выходе готовая `.onnx` модель, логи и графики.
 
@@ -101,6 +101,7 @@ text
 ---
 
 ## Структура проекта
+```text
 .
 ├── deeplabv3plus_docker # DeepLabV3+ (Apache 2.0)
 ├── unet_docker # U-Net (Apache 2.0)
@@ -109,6 +110,7 @@ text
 ├── mask2former_docker # Mask2Former (Apache 2.0)
 ├── detectron2_maskrcnn_docker # Mask R-CNN (Apache 2.0)
 ├── monai_docker # MONAI (Apache 2.0)
+├── sam2_docker # SAM 2 (Apache 2.0)
 ├── README.md
 │
 ├── datasets/ # монтируется → /workspace/datasets
@@ -117,8 +119,7 @@ text
 ├── runs/ # монтируется → /workspace/runs (ONNX)
 └── logs/ # монтируется → /workspace/logs
 └── plots/ # графики PNG
-
-text
+```
 
 ---
 
@@ -130,32 +131,34 @@ text
 
 ```bash
 docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
+```
 Если команда не выводит таблицу с GPU — внутри контейнера GPU не увидится, и пайплайн упадёт на этапе тренировки.
 
-Shared memory
+### Shared memory
 Все контейнеры требуют --shm-size=8g минимум. Без этого DataLoader с num_workers > 0 упадёт с Bus error при больших батчах. Если увидишь эту ошибку — увеличь до 16g или 32g.
 
-Диск
+### Диск
 Запас свободного места на хосте — минимум 30 GB на датасет + чекпоинты. Сегментаторы сохраняют больше промежуточных масок, чем детекторы.
 
-Версии (уже зафиксированы в образах)
-Модель	PyTorch	CUDA	Базовый образ
-DeepLabV3+	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-U-Net	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-SegFormer	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-PIDNet	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-Mask2Former	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-Mask R-CNN	1.10.0	11.3	pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
-MONAI	24.08	12.x	nvcr.io/nvidia/pytorch:24.08-py3
+## Версии (уже зафиксированы в образах)
+| Модель | PyTorch | CUDA | Базовый образ |
+| --- | --- | --- | --- |
+| DeepLabV3+ | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| U-Net | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| SegFormer | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| PIDNet | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| Mask2Former | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| Mask R-CNN | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| MONAI | 24.08 | 12.x | nvcr.io/nvidia/pytorch:24.08-py3 |
 ⚠️ Первые шесть жёстко завязаны на MMSegmentation v0.30.0 + mmcv-full 1.7.0 + torch 1.10.0 + cu113. Не меняй базовый образ — иначе пайплайн сломается на импортах.
 
 ⚠️ Mask2Former требует mmdet. Без него падает с TypeError: Mask2FormerHead ... unexpected keyword argument 'in_channels'. В контейнере mmdet==2.27.0 уже установлен.
 
-Подготовка данных
+## Подготовка данных
 Semantic segmentation (DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former)
 Формат: PNG-маски, где каждый пиксель = class_id. Background = 0, классы = 1..N.
 
-text
+```text
 mmsegmentation/data/nlmk_seg/
 ├── img_dir/
 │   ├── train/*.jpg
@@ -165,9 +168,10 @@ mmsegmentation/data/nlmk_seg/
     ├── train/*.png    # маски
     ├── val/*.png
     └── test/*.png
+```
 Что нужно на входе (перед запуском контейнера):
 
-text
+```text
 datasets/
 ├── obj.names                    # имена классов, по одному на строку
 ├── dp6/
@@ -180,45 +184,49 @@ datasets/
 │           └── *.jpg
 └── dp7/
     └── ...
+```
 Конвертация автоматическая. Dockerfile сам конвертирует LabelMe JSON → PNG-маски на стадии 0/6. Полигоны заливаются через cv2.fillPoly.
 
 Пример obj.names:
 
-text
+```text
 start
 defect
 joint
+```
 Instance segmentation (Detectron2 Mask R-CNN)
 Формат: COCO с полем segmentation (полигоны или RLE).
 
-text
+```text
 datasets/coco/
 ├── train/_annotations.coco.json + *.jpg
 ├── valid/_annotations.coco.json + *.jpg
 └── test/_annotations.coco.json + *.jpg
+```
 Конвертация автоматическая. Detectron2-контейнер сам конвертирует LabelMe → COCO с полигонами.
 
 Medical 3D segmentation (MONAI)
 Формат: NIfTI (.nii.gz) или DICOM. 3D-данные или 2D-срезы.
 
-text
+```text
 datasets/medical/
 ├── images/*.nii.gz
 └── labels/*.nii.gz
+```
 Конвертации нет — MONAI работает с медицинскими форматами напрямую. Нужны специализированные трансформы.
 
-DeepLabV3+
+## DeepLabV3+
 Репозиторий: MMSegmentation v0.30.0
 Архитектура: ResNet-101 (dilated) + ASPP + decoder.
 Лицензия: Apache 2.0.
 
-Что это даёт
+### Что это даёт
 DeepLabV3+ — это классика semantic segmentation. Encoder извлекает признаки через dilated convolutions, ASPP (Atrous Spatial Pyramid Pooling) захватывает контекст на разных масштабах, decoder восстанавливает разрешение и уточняет границы.
 
 Результаты (Cityscapes): 82.1 mIoU на ResNet-101. Хорошо работает на объектах с чёткими границами — дорожная разметка, здания, промышленные дефекты.
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f deeplabv3plus_docker -t deeplabv3plus .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -230,29 +238,33 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e CONFIG=configs/deeplabv3plus/deeplabv3plus_r101-d8_512x512_40k_voc12aug.py \
     -e RUN_NAME=deeplabv3plus-mydata \
     deeplabv3plus
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-NUM_CLASSES	нет	3	Число классов
-CONFIG	нет	configs/deeplabv3plus/deeplabv3plus_r101-d8_512x512_40k_voc12aug.py	Конфиг MMSeg
-DATASETS_DIR	нет	/workspace/datasets	Корень с LabelMe JSON
-OBJ_NAMES_FILE	нет	obj.names	Файл с классами
-SPLIT_SIZE	нет	0.05	Доля val при split
-RANDOM_STATE	нет	42	Seed
-RUN_NAME	нет	deeplabv3plus	Имя запуска
-TRAINED_WEIGHTS	нет	—	Путь к .pth для теста
-ONNX_PATH	нет	/workspace/runs/onnx/model.onnx	Куда писать ONNX
-U-Net
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| NUM_CLASSES | нет | 3 | Число классов |
+| CONFIG | нет | configs/deeplabv3plus/deeplabv3plus_r101-d8_512x512_40k_voc12aug.py | Конфиг MMSeg |
+| DATASETS_DIR | нет | /workspace/datasets | Корень с LabelMe JSON |
+| OBJ_NAMES_FILE | нет | obj.names | Файл с классами |
+| SPLIT_SIZE | нет | 0.05 | Доля val при split |
+| RANDOM_STATE | нет | 42 | Seed |
+| RUN_NAME | нет | deeplabv3plus | Имя запуска |
+| TRAINED_WEIGHTS | нет | — | Путь к .pth для теста |
+| ONNX_PATH | нет | /workspace/runs/onnx/model.onnx | Куда писать ONNX |
+
+## U-Net
 Репозиторий: MMSegmentation v0.30.0
 Архитектура: Encoder-decoder с skip connections.
 Лицензия: Apache 2.0.
 
-Что это даёт
+### Что это даёт
 U-Net — самая лёгкая из semantic-сегментаторов. Классическая U-образная форма: encoder сжимает изображение, decoder восстанавливает, skip connections передают детали с ранних слоёв.
 
 Результаты: 69.1 mIoU на Cityscapes. 78.67 Dice на DRIVE (медицинские сосуды). Лёгкая — 17.91 GB памяти для обучения. Хороша для малых данных и медицинских задач с небольшим числом классов.
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f unet_docker -t unet-seg .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -264,19 +276,22 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e CONFIG=configs/unet/unet-s5-d16_fcn_4xb4-160k_cityscapes-512x1024.py \
     -e RUN_NAME=unet-mydata \
     unet-seg
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-NUM_CLASSES	нет	3	Число классов
-CONFIG	нет	configs/unet/unet-s5-d16_fcn_4xb4-160k_cityscapes-512x1024.py	Конфиг MMSeg
-RUN_NAME	нет	unet	Имя запуска
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| NUM_CLASSES | нет | 3 | Число классов |
+| CONFIG | нет | configs/unet/unet-s5-d16_fcn_4xb4-160k_cityscapes-512x1024.py | Конфиг MMSeg |
+| RUN_NAME | нет | unet | Имя запуска |
 Остальные переменные — как у DeepLabV3+.
 
-SegFormer
+## SegFormer
 Репозиторий: MMSegmentation v0.30.0
 Архитектура: Mix Transformer (MiT) encoder + lightweight MLP decoder.
 Лицензия: Apache 2.0.
 
-Что это даёт
+### Что это даёт
 SegFormer — трансформерный сегментатор. Backbone MiT — иерархический трансформер, который извлекает признаки на нескольких масштабах. Decoder — простой MLP без сложных операций.
 
 Результаты:
@@ -289,8 +304,8 @@ MIT-B5: 49.13 mIoU — точнее, но тяжелее.
 
 Backbone: embed_dims=64, num_layers=[3, 4, 6, 3], decode_head in_channels=[64, 128, 320, 512]. Точнее U-Net на сложных сценах, но тяжелее.
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f segformer_docker -t segformer .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -302,19 +317,22 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e CONFIG=configs/segformer/segformer_mit-b2_8xb1-160k_cityscapes-1024x1024.py \
     -e RUN_NAME=segformer-mydata \
     segformer
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-NUM_CLASSES	нет	3	Число классов
-CONFIG	нет	configs/segformer/segformer_mit-b2_8xb1-160k_cityscapes-1024x1024.py	Конфиг MMSeg
-RUN_NAME	нет	segformer	Имя запуска
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| NUM_CLASSES | нет | 3 | Число классов |
+| CONFIG | нет | configs/segformer/segformer_mit-b2_8xb1-160k_cityscapes-1024x1024.py | Конфиг MMSeg |
+| RUN_NAME | нет | segformer | Имя запуска |
 Остальные переменные — как у DeepLabV3+.
 
-PIDNet
+## PIDNet
 Репозиторий: MMSegmentation v0.30.0 (официальная реализация в MMSeg)
 Архитектура: три ветки P (detail), I (context), D (boundary). Вдохновлена PID-контроллером.
 Лицензия: Apache 2.0.
 
-Что это даёт
+### Что это даёт
 PIDNet — лучшее соотношение точность/скорость среди real-time сегментаторов.
 
 Результаты (Cityscapes test):
@@ -335,8 +353,8 @@ configs/pidnet/pidnet-m_2xb6-120k_1024x1024-cityscapes.py
 
 configs/pidnet/pidnet-l_2xb6-120k_1024x1024-cityscapes.py
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f pidnet_docker -t pidnet .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -348,19 +366,22 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e CONFIG=configs/pidnet/pidnet-s_2xb6-120k_1024x1024-cityscapes.py \
     -e RUN_NAME=pidnet-s-mydata \
     pidnet
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-NUM_CLASSES	нет	3	Число классов
-CONFIG	нет	configs/pidnet/pidnet-s_2xb6-120k_1024x1024-cityscapes.py	Конфиг MMSeg
-RUN_NAME	нет	pidnet-s	Имя запуска
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| NUM_CLASSES | нет | 3 | Число классов |
+| CONFIG | нет | configs/pidnet/pidnet-s_2xb6-120k_1024x1024-cityscapes.py | Конфиг MMSeg |
+| RUN_NAME | нет | pidnet-s | Имя запуска |
 Остальные переменные — как у DeepLabV3+.
 
-Mask2Former
+## Mask2Former
 Репозиторий: MMSegmentation v0.30.0 + mmdet
 Архитектура: Masked-attention Mask Transformer.
 Лицензия: Apache 2.0.
 
-Что это даёт
+### Что это даёт
 Mask2Former — универсальная модель: одна архитектура для semantic + instance + panoptic сегментации. Masked-attention в transformer decoder позволяет фокусироваться на предсказанных масках, а не на всём изображении.
 
 Результаты (Cityscapes):
@@ -374,8 +395,8 @@ Swin-L: 83.52 mIoU
 ⚠️ Требует mmdet
 Mask2Former падает без MMDetection с TypeError: Mask2FormerHead ... unexpected keyword argument 'in_channels'. В контейнере mmdet==2.27.0 уже установлен.
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f mask2former_docker -t mask2former .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -387,27 +408,30 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e CONFIG=configs/mask2former/mask2former_r50_8xb2-90k_cityscapes-512x1024.py \
     -e RUN_NAME=mask2former-mydata \
     mask2former
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-NUM_CLASSES	нет	3	Число классов
-CONFIG	нет	configs/mask2former/mask2former_r50_8xb2-90k_cityscapes-512x1024.py	Конфиг MMSeg
-RUN_NAME	нет	mask2former	Имя запуска
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| NUM_CLASSES | нет | 3 | Число классов |
+| CONFIG | нет | configs/mask2former/mask2former_r50_8xb2-90k_cityscapes-512x1024.py | Конфиг MMSeg |
+| RUN_NAME | нет | mask2former | Имя запуска |
 Остальные переменные — как у DeepLabV3+.
 
-Detectron2 Mask R-CNN
+## Detectron2 Mask R-CNN
 Репозиторий: Detectron2 v0.6
 Архитектура: Faster R-CNN + mask head (FCN на RoIAlign).
 Лицензия: Apache 2.0.
 
-Что это даёт
+### Что это даёт
 Mask R-CNN — это instance segmentation. В отличие от semantic, модель различает отдельные экземпляры объектов. Два человека на фото — это «человек #1» и «человек #2», каждый со своей маской.
 
 Метрика: mask AP (Average Precision), а не mIoU.
 
 Формат данных: COCO с полем segmentation (полигоны или RLE).
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f detectron2_maskrcnn_docker -t mask-rcnn .
 
 docker run -it --rm --gpus all --shm-size=8g \
@@ -419,21 +443,25 @@ docker run -it --rm --gpus all --shm-size=8g \
     -e BATCH=2 \
     -e EPOCHS=12 \
     mask-rcnn
-Переменные окружения
-Переменная	Обязательна	Дефолт	Описание
-NUM_CLASSES	нет	3	Число классов
-BATCH	нет	2	Batch size
-EPOCHS	нет	12	Число эпох
-MAX_ITER	нет	30000	Число итераций
-MODEL_CFG	нет	COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml	Конфиг из Model Zoo
-OUTPUT_DIR	нет	/workspace/output	Куда писать чекпоинты
-COCO_DIR	нет	/workspace/datasets/coco	COCO-датасет
-MONAI
+```
+
+### Переменные окружения
+| Переменная | Обязательна | Дефолт | Описание |
+| --- | --- | --- | --- |
+| NUM_CLASSES | нет | 3 | Число классов |
+| BATCH | нет | 2 | Batch size |
+| EPOCHS | нет | 12 | Число эпох |
+| MAX_ITER | нет | 30000 | Число итераций |
+| MODEL_CFG | нет | COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml | Конфиг из Model Zoo |
+| OUTPUT_DIR | нет | /workspace/output | Куда писать чекпоинты |
+| COCO_DIR | нет | /workspace/datasets/coco | COCO-датасет |
+
+## MONAI
 Репозиторий: Project-MONAI/MONAI
 Базовый образ: nvcr.io/nvidia/pytorch:24.08-py3
 Лицензия: Apache 2.0.
 
-Что это даёт
+### Что это даёт
 MONAI — специализированный фреймворк для медицинской визуализации:
 
 3D-данные (DICOM, NIfTI) — нативные форматы, не JPG/PNG.
@@ -449,30 +477,37 @@ MONAI работает с 3D-объёмами и медицинскими фор
 
 MONAI включается в README для полноты картины — если у тебя есть медицинские проекты.
 
-Сборка и запуск
-bash
+### Сборка и запуск
+```bash
 docker build -f monai_docker -t monai .
 
 docker run --gpus all --ipc host --net host monai
-Особенности запуска
+```
+
+### Особенности запуска
+```bash
 --ipc host — MONAI активно использует shared memory для 3D-данных.
 
 --net host — если нужна интеграция с DICOM-сервером.
+```
 
 Внутри контейнера — nvcr.io/nvidia/pytorch:24.08-py3 с CUDA 12.x.
 
-Какую модель выбирать
-По задаче
-Задача	Рекомендация
-Real-time semantic segmentation (≥30 FPS)	PIDNet-S/M
-Максимальная точность semantic	Mask2Former (Swin-L), SegFormer
-Чёткиe границы объектов	DeepLabV3+
-Малые данные, медицина	U-Net
-Instance segmentation	Detectron2 Mask R-CNN
-Медицинская 3D-сегментация	MONAI
-Универсальность (semantic+instance)	Mask2Former
-Сложные сцены с переменным освещением	Mask2Former
-По типу
+## Какую модель выбирать
+
+### По задаче
+| Задача | Рекомендация |
+| --- | --- |
+| Real-time semantic segmentation (≥30 FPS) | PIDNet-S/M |
+| Максимальная точность semantic | Mask2Former (Swin-L), SegFormer |
+| Чёткиe границы объектов | DeepLabV3+ |
+| Малые данные, медицина | U-Net |
+| Instance segmentation | Detectron2 Mask R-CNN |
+| Медицинская 3D-сегментация | MONAI |
+| Универсальность (semantic+instance) | Mask2Former |
+| Сложные сцены с переменным освещением | Mask2Former |
+
+### По типу
 Semantic (DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former):
 
 Классифицируют каждый пиксель.
@@ -495,10 +530,10 @@ Medical (MONAI):
 
 Метрика: Dice.
 
-По лицензии
-Все семь моделей — Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
+### По лицензии
+Все восемь моделей — Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
 
-Описание блоков кода
+## Описание блоков кода
 Все контейнеры (кроме MONAI) следуют единой структуре.
 
 00_convert.py — конвертация датасета
@@ -554,25 +589,28 @@ pipeline.sh — главный entrypoint
 
 Мастер-лог — первый файл при проблеме:
 
-text
+```text
 [2026-03-30 14:23:11] [PIPELINE] STEP 1/6: Training started → logs/01_train.log
 [2026-03-30 16:45:33] [PIPELINE] STEP 1/6: Training finished in 8532s
 [2026-03-30 16:47:12] [PIPELINE] STEP 3/6: Export finished in 45s
+```
 При падении — увидишь FAILED at step X/6 (exit=N).
 
-Что на выходе
-Модели
-text
+## Что на выходе
+
+## Модели
+```text
 work_dirs/<RUN_NAME>/
 ├── best_mIoU_epoch_*.pth
 ├── latest.pth
 └── ...
 
 runs/onnx/model.onnx
+```
 Для Detectron2 чекпоинты лежат в output/.
 
-Логи
-text
+## Логи
+```text
 logs/
 ├── 00_pipeline.log      # мастер-лог: все шаги с таймстампами и exit code
 ├── 00_convert.log       # конвертация датасета
@@ -584,16 +622,19 @@ logs/
     ├── 01_training_curves.png
     ├── 02_pr_curves.png
     └── ...
-Как читать логи
+```
+
+### Как читать логи
 Первый файл при проблеме — 00_pipeline.log. Там видно, на каком шаге упало.
 
 Сравнение .pth vs .onnx:
 
-bash
+```bash
 grep "mIoU" logs/02_test_pth.log logs/04_test_onnx.log
+```
 Если разница >1% — проблема в экспорте.
 
-Диагностика проблем
+## Диагностика проблем
 Bus error при тренировке
 Мало shared memory. Увеличь --shm-size до 16g или 32g.
 
@@ -622,8 +663,9 @@ Opset version. Попробуй opset=13 вместо 16/17.
 
 Execution provider. Проверь, что ONNX Runtime использует GPU:
 
-python
+```python
 print(session.get_providers())  # CUDAExecutionProvider должен быть первым
+```
 Preprocessing. Убедись, что в 04_test_onnx.py тот же ресайз, нормализация и порядок каналов, что и в .pth-тесте.
 
 Mask2Former: TypeError: Mask2FormerHead ... unexpected keyword argument 'in_channels'
@@ -638,25 +680,28 @@ MONAI активно использует shared memory для 3D-данных. 
 Permission denied при записи в runs/, logs/, work_dirs/, output/
 Docker создал папки с правами root. Решение:
 
-bash
+```bash
 sudo chown -R $USER:$USER runs logs work_dirs output
+```
 Создавай папки до первого docker run.
 
 Контейнер не видит GPU
-bash
+```bash
 docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
+```
 Если не работает — проблема в nvidia-container-toolkit.
 
 Тренировка падает на импортах
 Подменили базовый образ на другую версию PyTorch. Проверь FROM в Dockerfile — для первых шести только pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel.
 
-Лицензии
-Модель					Лицензия кода	Лицензия весов	Коммерческое использование
-DeepLabV3+				Apache 2.0		Apache 2.0	✅ 		 Да
-U-Net					Apache 2.0		Apache 2.0	✅ 		 Да
-SegFormer				Apache 2.0		Apache 2.0	✅ 		 Да
-PIDNet					Apache 2.0		Apache 2.0	✅		 Да
-Mask2Former				Apache 2.0		Apache 2.0	✅		 Да
-Detectron2 Mask R-CNN	Apache 2.0		Apache 2.0	✅		 Да
-MONAI					Apache 2.0		Apache 2.0	✅ 		 Да
-Все семь контейнеров можно использовать в закрытых коммерческих продуктах без юридических рисков.
+## Лицензии
+| Модель | Лицензия кода | Лицензия весов | Коммерческое использование |  |
+| --- | --- | --- | --- | --- |
+| DeepLabV3+ | Apache 2.0 | Apache 2.0 | ✅ | Да |
+| U-Net | Apache 2.0 | Apache 2.0 | ✅ | Да |
+| SegFormer | Apache 2.0 | Apache 2.0 | ✅ | Да |
+| PIDNet | Apache 2.0 | Apache 2.0 | ✅ | Да |
+| Mask2Former | Apache 2.0 | Apache 2.0 | ✅ | Да |
+| Detectron2 Mask R-CNN | Apache 2.0 | Apache 2.0 | ✅ | Да |
+| MONAI | Apache 2.0 | Apache 2.0 | ✅ | Да |
+Все восемь контейнеров можно использовать в закрытых коммерческих продуктах без юридических рисков.

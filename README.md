@@ -1,7 +1,8 @@
-### CV Pipeline: полная коллекция Docker-контейнеров для Computer Vision
+# CV Pipeline: полная коллекция Docker-контейнеров для Computer Vision
 48 Docker-контейнеров для Computer Vision. В коллекцию попадает модель, только если и код, и веса, которые скачивает контейнер, разрешают коммерческую разработку без раскрытия своего кода: MIT или Apache 2.0. Два исключения названы в таблице лицензий: SDXL (CreativeML Open RAIL++-M, коммерция с запретом вредоносного контента) и TensorRT (бесплатная лицензия NVIDIA, только GPU NVIDIA). Большинство контейнеров обучает модель на своих данных и отдаёт ONNX. Florence-2, MM-Grounding-DINO, SAM 2 и SigLIP 2 запускают готовые веса и не требуют своего списка классов. MMRotate стартует с готовых весов OpenMMLab на повёрнутых рамках DOTA и дообучается на свои классы, если задан TRAIN_CONFIG. MM-Grounding-DINO дообучается так же.
 
-Содержание
+## Содержание
+
 - Какую модель брать
 - Быстрый обзор
 - Структура репозитория
@@ -11,7 +12,6 @@
 - Общие принципы
 - Правило отбора
 - Лицензии
-
 
 ## Какую модель брать
 
@@ -127,33 +127,20 @@ docker run --rm --gpus all --shm-size=8g \
 Веса качаются при первом запуске в примонтированный `/workspace/weights`, чтобы следующая сборка образа их не тянула заново.
 
 ## Быстрый обзор
-```
-|---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-|            Папка          |                         Задача                      | Контейнеров |                             Ключевые модели                             |
-|---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-| `my_detectors`            | Детекция объектов (2D, 3D, текст, угол)          |     11      | YOLOv9, RF-DETR, D-FINE, MMDet, MMDet3D, Faster/Cascade/Double Head, MM-Grounding-DINO, MMRotate |
-|---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-| `my_segmentators`         | Семантическая, instance и маска по подсказке   |     8       | DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, Mask R-CNN, MONAI, SAM 2 |
-|---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-| `my_recognizers`          | Распознавание текста (OCR)                          |     3       | LightOnOCR, PaddleOCR, MMOCR                                            |
-|---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-| `my_classification_...`   | Классификация, anomaly detection, GAN               |     5       | timm, MMPretrain, Anomalib, PatchCore, BigGAN                           |
-|---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-| `my_tracking_pose_...`    | Трекинг, pose, keypoints                            |     6       | ByteTrack, MMTracking, MMPose, RTMPose, (MMPose, Detectron2)-Keypoint   |
-|---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-| `my_depth_estimation...`  | Depth, restoration, face, docs, видео, генерация    |     12      | Depth Anything V2, MiDaS, Real-ESRGAN, MMagic, UniFace, RetinaFace      |
-|                           |                                                     |             | LayoutParser, Table Transformer, MMAction2, VideoMAE, FLUX.2[klein4B]   |
-|                           |                                                     |             | SDXL                                                                    |
-|---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-| `my_vlm`                  | Промпт по кадру и поиск похожего               |     2       | Florence-2, SigLIP 2                                                    |
-|---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-| `my_optimization`         | Оптимизация инференса                               |     1       | TensorRT 10.x                                                           |
-|---------------------------|-----------------------------------------------------|:-----------:|-------------------------------------------------------------------------|
-```
+| Папка | Задача | Контейнеров | Ключевые модели |
+| --- | --- | --- | --- |
+| `my_detectors` | Детекция объектов (2D, 3D, текст, угол) | 11 | YOLOv9, RF-DETR, D-FINE, MMDet, MMDet3D, Faster/Cascade/Double Head, MM-Grounding-DINO, MMRotate |
+| `my_segmentators` | Семантическая, instance и маска по подсказке | 8 | DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, Mask R-CNN, MONAI, SAM 2 |
+| `my_recognizers` | Распознавание текста (OCR) | 3 | LightOnOCR, PaddleOCR, MMOCR |
+| `my_classification_...` | Классификация, anomaly detection, GAN | 5 | timm, MMPretrain, Anomalib, PatchCore, BigGAN |
+| `my_tracking_pose_...` | Трекинг, pose, keypoints | 6 | ByteTrack, MMTracking, MMPose, RTMPose, (MMPose, Detectron2)-Keypoint |
+| `my_depth_estimation...` | Depth, restoration, face, docs, видео, генерация | 12 | Depth Anything V2, MiDaS, Real-ESRGAN, MMagic, UniFace, RetinaFace LayoutParser, Table Transformer, MMAction2, VideoMAE, FLUX.2[klein4B] SDXL |
+| `my_vlm` | Промпт по кадру и поиск похожего | 2 | Florence-2, SigLIP 2 |
+| `my_optimization` | Оптимизация инференса | 1 | TensorRT 10.x |
 Итого: 48 контейнеров. Имя файла образа совпадает с аргументом `-f`, расширения нет: `docker build -f yolov9_docker`.
 
 ## Структура репозитория
-```
+```text
 ├── my_detectors/
 │   ├── yolov9_docker
 │   ├── rfdetr_docker
@@ -232,176 +219,202 @@ docker run --rm --gpus all --shm-size=8g \
 
 ## Что в каждой папке
 
-```
-🎯 my_detectors — детекция объектов (2D и 3D)
+### my_detectors — детекция объектов (2D и 3D)
+
 Зачем: найти объекты на изображении (bbox + класс).
 
-Что внутри:
+**Что внутри**
 
-YOLOv9 (MIT) — классика one-stage, знакомая архитектура.
-RF-DETR (Apache 2.0) — SOTA one-stage DETR без NMS.
-D-FINE (Apache 2.0) — лёгкий one-stage DETR для edge.
-MMDetection (Apache 2.0) — модульный конструктор: перебор backbone/neck/head через env.
-MMDetection3D (Apache 2.0) — 3D-детекция на LiDAR/monocular/multi-modal.
-Detectron2 Faster R-CNN (Apache 2.0) — two-stage с гибким PyTorch-кодом.
-Faster R-CNN в MMDetection (Apache 2.0) — тот же two-stage, но вход LabelMe и экспорт через mmdeploy.
-Cascade R-CNN (Apache 2.0) — три стадии с растущим IoU, точнее рамки.
-Double Head R-CNN (Apache 2.0) — two-stage с раздельными головами (+3.5 AP).
+- YOLOv9 (MIT) — классика one-stage, знакомая архитектура.
+- RF-DETR (Apache 2.0) — SOTA one-stage DETR без NMS.
+- D-FINE (Apache 2.0) — лёгкий one-stage DETR для edge.
+- MMDetection (Apache 2.0) — модульный конструктор: перебор backbone/neck/head через env.
+- MMDetection3D (Apache 2.0) — 3D-детекция на LiDAR/monocular/multi-modal.
+- Detectron2 Faster R-CNN (Apache 2.0) — two-stage с гибким PyTorch-кодом.
+- Faster R-CNN в MMDetection (Apache 2.0) — тот же two-stage, но вход LabelMe и экспорт через mmdeploy.
+- Cascade R-CNN (Apache 2.0) — три стадии с растущим IoU, точнее рамки.
+- Double Head R-CNN (Apache 2.0) — two-stage с раздельными головами (+3.5 AP).
+MM-Grounding-DINO (Apache 2.0) — объект по текстовой фразе, без своего списка классов.
+MMRotate (Apache 2.0) — повёрнутая рамка для объектов под углом.
+- MM-Grounding-DINO (Apache 2.0) — объект по текстовой фразе, без своего списка классов.
+- MMRotate (Apache 2.0) — повёрнутая рамка для объектов под углом.
 
-Когда выбирать:
+**Когда выбирать**
 
-Real-time → YOLOv9, MMDetection YOLOX-S.
-Максимальное качество → RF-DETR.
-Мелкие объекты → Double Head, Cascade R-CNN, Detectron2 Faster.
-Плотные сцены и точные границы → Cascade R-CNN.
-LabelMe без перебора архитектуры → Faster R-CNN (MMDetection).
-3D-детекция → MMDetection3D.
-Эксперименты с архитектурой → MMDetection.
-```
-```
-📦 my_segmentators — сегментация
+- Real-time → YOLOv9, MMDetection YOLOX-S.
+- Максимальное качество → RF-DETR.
+- Мелкие объекты → Double Head, Cascade R-CNN, Detectron2 Faster.
+- Плотные сцены и точные границы → Cascade R-CNN.
+- LabelMe без перебора архитектуры → Faster R-CNN (MMDetection).
+- 3D-детекция → MMDetection3D.
+- Эксперименты с архитектурой → MMDetection.
+Фраза вместо списка классов → MM-Grounding-DINO.
+Объекты под углом → MMRotate.
+- Фраза вместо списка классов → MM-Grounding-DINO.
+- Объекты под углом → MMRotate.
+
+### my_segmentators — сегментация
+
 Зачем: классифицировать каждый пиксель (semantic) или различать экземпляры (instance).
 
-Что внутри:
+**Что внутри**
 
-DeepLabV3+ (Apache 2.0) — semantic, чёткиe границы (82.1 mIoU).
-U-Net (Apache 2.0) — лёгкий, для малых данных и медицины.
-SegFormer (Apache 2.0) — трансформерный semantic.
-PIDNet (Apache 2.0) — real-time semantic (93 FPS).
-Mask2Former (Apache 2.0) — универсальный (semantic + instance + panoptic).
-Detectron2 Mask R-CNN (Apache 2.0) — instance-сегментация.
-MONAI (Apache 2.0) — медицинская 3D-сегментация (DICOM/NIfTI).
+- DeepLabV3+ (Apache 2.0) — semantic, чёткиe границы (82.1 mIoU).
+- U-Net (Apache 2.0) — лёгкий, для малых данных и медицины.
+- SegFormer (Apache 2.0) — трансформерный semantic.
+- PIDNet (Apache 2.0) — real-time semantic (93 FPS).
+- Mask2Former (Apache 2.0) — универсальный (semantic + instance + panoptic).
+- Detectron2 Mask R-CNN (Apache 2.0) — instance-сегментация.
+- MONAI (Apache 2.0) — медицинская 3D-сегментация (DICOM/NIfTI).
+SAM 2 (Apache 2.0) — маска по точке, рамке или видео, без обучения классов.
+- SAM 2 (Apache 2.0) — маска по точке, рамке или видео, без обучения классов.
 
-Когда выбирать:
+**Когда выбирать**
 
-Real-time → PIDNet.
-Точность → Mask2Former, SegFormer.
-Медицина → U-Net, MONAI.
-Instance → Mask R-CNN.
-```
-```
-📦 my_recognizers — распознавание текста (OCR)
+- Real-time → PIDNet.
+- Точность → Mask2Former, SegFormer.
+- Медицина → U-Net, MONAI.
+- Instance → Mask R-CNN.
+Маска по подсказке → SAM 2.
+- Маска по подсказке → SAM 2.
+
+### my_recognizers — распознавание текста (OCR)
+
 Зачем: извлечь текст из изображений документов, сканов, чеков.
 
-Что внутри:
+**Что внутри**
 
-LightOnOCR-2-1B (Apache 2.0) — end-to-end VLM, SOTA на OlmOCR-Bench.
-PaddleOCR (Apache 2.0) — традиционный toolkit (детектор + распознаватель), 80+ языков.
-MMOCR (Apache 2.0) — модульный конструктор (CRNN/SAR/SEG), word-level метрики.
+- LightOnOCR-2-1B (Apache 2.0) — end-to-end VLM, SOTA на OlmOCR-Bench.
+- PaddleOCR (Apache 2.0) — традиционный toolkit (детектор + распознаватель), 80+ языков.
+- MMOCR (Apache 2.0) — модульный конструктор (CRNN/SAR/SEG), word-level метрики.
 
-Когда выбирать:
+**Когда выбирать**
 
-End-to-end документы → LightOnOCR.
-Промышленный OCR с ONNX → PaddleOCR.
-Модульность, CRNN → MMOCR.
-```
-```
-📦 my_classification_anomaly_detection — классификация, аномалии, GAN
+- End-to-end документы → LightOnOCR.
+- Промышленный OCR с ONNX → PaddleOCR.
+- Модульность, CRNN → MMOCR.
+
+### my_classification_anomaly_detection — классификация, аномалии, GAN
+
 Зачем: определить класс объекта, найти аномалии, генерировать изображения.
 
-Что внутри:
+**Что внутри**
 
-timm (Apache 2.0) — 800+ моделей классификации.
-MMPretrain (Apache 2.0) — классификация от OpenMMLab.
-Anomalib (Apache 2.0) — anomaly detection, 15+ алгоритмов (PatchCore: 0.980 AUROC).
-PatchCore (Apache 2.0) — standalone-реализация PatchCore.
-BigGAN (MIT) — class-conditional GAN, FID 36.94.
+- timm (Apache 2.0) — 800+ моделей классификации.
+- MMPretrain (Apache 2.0) — классификация от OpenMMLab.
+- Anomalib (Apache 2.0) — anomaly detection, 15+ алгоритмов (PatchCore: 0.980 AUROC).
+- PatchCore (Apache 2.0) — standalone-реализация PatchCore.
+- BigGAN (MIT) — class-conditional GAN, FID 36.94.
 
-Когда выбирать:
+**Когда выбирать**
 
-Классификация быстро → timm.
-Классификация OpenMMLab → MMPretrain.
-Аномалии production → Anomalib.
-Аномалии кастомизация → PatchCore.
-Class-conditional генерация → BigGAN.
-```
-```
-📦 my_tracking_pose_estimation_keypoint_detection — трекинг, pose, keypoints
+- Классификация быстро → timm.
+- Классификация OpenMMLab → MMPretrain.
+- Аномалии production → Anomalib.
+- Аномалии кастомизация → PatchCore.
+- Class-conditional генерация → BigGAN.
+
+### my_tracking_pose_estimation_keypoint_detection — трекинг, pose, keypoints
+
 Зачем: отслеживать объекты во времени, находить ключевые точки тела/объектов.
 
-Что внутри:
+**Что внутри**
 
-ByteTrack (MIT) — MOT поверх готовых детекций.
-MMTracking (Apache 2.0) — модульный MOT/SOT/VID.
-MMPose (Apache 2.0) — pose estimation (body/face/hand/animal).
-RTMPose (Apache 2.0) — real-time multi-person pose.
-MMPose Keypoint (Apache 2.0) — custom keypoints (multi-class).
-Detectron2 Keypoint (Apache 2.0) — keypoint R-CNN (one-class).
+- ByteTrack (MIT) — MOT поверх готовых детекций.
+- MMTracking (Apache 2.0) — модульный MOT/SOT/VID.
+- MMPose (Apache 2.0) — pose estimation (body/face/hand/animal).
+- RTMPose (Apache 2.0) — real-time multi-person pose.
+- MMPose Keypoint (Apache 2.0) — custom keypoints (multi-class).
+- Detectron2 Keypoint (Apache 2.0) — keypoint R-CNN (one-class).
 
-Когда выбирать:
+**Когда выбирать**
 
-Трекинг production → ByteTrack.
-Трекинг OpenMMLab → MMTracking.
-Pose модульность → MMPose.
-Pose real-time → RTMPose.
-Custom keypoints → MMPose Keypoint / Detectron2 Keypoint.
-```
-```
-📦 my_depth_estimation_image_restoration_face_recognition_KIELayout_video_understanding — depth, restoration, face, документы, видео, генерация
+- Трекинг production → ByteTrack.
+- Трекинг OpenMMLab → MMTracking.
+- Pose модульность → MMPose.
+- Pose real-time → RTMPose.
+- Custom keypoints → MMPose Keypoint / Detectron2 Keypoint.
+
+### my_depth_estimation_image_restoration_face_recognition_KIELayout_video_understanding — depth, restoration, face, документы, видео, генерация
+
 Зачем: оценка глубины, восстановление изображений, распознавание лиц, анализ документов, video understanding, генерация.
 
-Что внутри:
+**Что внутри**
 
-Depth Anything V2 (Apache 2.0) — SOTA monocular depth.
-MiDaS (MIT) — лёгкий depth estimation.
-Real-ESRGAN (Apache 2.0) — blind super-resolution.
-MMagic (Apache 2.0) — restoration toolkit (ESRGAN, BasicVSR).
-UniFace (MIT) — all-in-one face analysis (детекция + распознавание + landmarks).
-RetinaFace (MIT) — только детекция лиц.
-LayoutParser (Apache 2.0) — документ layout analysis.
-Table Transformer (MIT) — detection + structure recognition таблиц.
-MMAction2 (Apache 2.0) — video understanding.
-VideoMAE (Apache 2.0) — self-supervised видео.
-FLUX.2 [klein] 4B (Apache 2.0) — text-to-image + editing, sub-second.
-Stable Diffusion XL (CreativeML Open RAIL++-M) — максимальная кастомизация.
+- Depth Anything V2 (Apache 2.0) — SOTA monocular depth.
+- MiDaS (MIT) — лёгкий depth estimation.
+- Real-ESRGAN (Apache 2.0) — blind super-resolution.
+- MMagic (Apache 2.0) — restoration toolkit (ESRGAN, BasicVSR).
+- UniFace (MIT) — all-in-one face analysis (детекция + распознавание + landmarks).
+- RetinaFace (MIT) — только детекция лиц.
+- LayoutParser (Apache 2.0) — документ layout analysis.
+- Table Transformer (MIT) — detection + structure recognition таблиц.
+- MMAction2 (Apache 2.0) — video understanding.
+- VideoMAE (Apache 2.0) — self-supervised видео.
+- FLUX.2 [klein] 4B (Apache 2.0) — text-to-image + editing, sub-second.
+- Stable Diffusion XL (CreativeML Open RAIL++-M) — максимальная кастомизация.
 
-Когда выбирать:
+**Когда выбирать**
 
-Depth SOTA → Depth Anything V2.
-Depth легко → MiDaS.
-Restoration real-world → Real-ESRGAN.
-Face полный пайплайн → UniFace.
-Документы layout → LayoutParser.
-Таблицы → Table Transformer.
-Video → MMAction2, VideoMAE.
-Генерация + скорость → FLUX.2 [klein] 4B.
-Генерация + кастомизация → SDXL.
-```
-```
-📦 my_optimization — оптимизация инференса
+- Depth SOTA → Depth Anything V2.
+- Depth легко → MiDaS.
+- Restoration real-world → Real-ESRGAN.
+- Face полный пайплайн → UniFace.
+- Документы layout → LayoutParser.
+- Таблицы → Table Transformer.
+- Video → MMAction2, VideoMAE.
+- Генерация + скорость → FLUX.2 [klein] 4B.
+- Генерация + кастомизация → SDXL.
+
+### my_vlm — подпись кадра и поиск похожего
+
+Зачем: понять кадр по тексту или найти похожий кадр без обучения своих классов.
+
+**Что внутри**
+
+- Florence-2 (MIT) — подпись, OCR, детекция и grounding одним чекпоинтом.
+- SigLIP 2 (Apache 2.0) — класс по названию и поиск похожего кадра.
+
+**Когда выбирать**
+
+- Подпись, OCR и grounding → Florence-2.
+- Класс без обучающих картинок или поиск похожего → SigLIP 2.
+
+### my_optimization — оптимизация инференса
+
 Зачем: ускорить ONNX-модели на NVIDIA GPU.
 
-Что внутри:
+**Что внутри**
 
-TensorRT 10.x (NVIDIA SLA, бесплатно) — компилятор ONNX в engine. 2-5x ускорение.
+- TensorRT 10.x (NVIDIA SLA, бесплатно) — компилятор ONNX в engine. 2-5x ускорение.
 
-Когда выбирать:
+**Когда выбирать**
 
-Production deployment ONNX-моделей.
-Latency-critical задачи.
-FP16/INT8 квантизация.
-```
+- Production deployment ONNX-моделей.
+- Latency-critical задачи.
+- FP16/INT8 квантизация.
 
 ## Общие требования
-```
-GPU и драйверы
+
+### GPU и драйверы
 Убедись, что nvidia-container-toolkit установлен и GPU доступен Docker'у:
 
+```bash
 docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
+```
 Если команда не выводит таблицу с GPU — внутри контейнера GPU не увидится, и пайплайн упадёт на этапе тренировки.
 
-Shared memory
+### Shared memory
 Все контейнеры требуют --shm-size=8g минимум. Для 3D-задач (MMDetection3D) и видео — 16g. Без этого DataLoader с num_workers > 0 упадёт с Bus error.
 
-Диск
+### Диск
 Запас свободного места на хосте — минимум 20 GB на датасет + чекпоинты. Для 3D-задач — 50 GB.
 
-Windows
+### Windows
 Порядок установки драйвера, WSL2, Docker Desktop и NVIDIA Container Toolkit: my_detectors/prepare_sys.
-```
 
 ## Быстрый старт
-```
+```bash
 # 1. Подготовка директорий
 mkdir -p datasets runs logs work_dirs output
 
@@ -423,15 +436,17 @@ docker run -it --rm --gpus all --shm-size=8g \
 # 5. Результат
 ls ../logs/plots/                       # графики
 ls ../runs/train/yolov9-mydata/weights/ # best.pt и best.onnx
-Подробности по каждой модели — в README соответствующей папки.
 ```
+Подробности по каждой модели — в README соответствующей папки.
 
 ## Общие принципы
-```
-Единый пайплайн
+
+### Единый пайплайн
 Все контейнеры следуют одной схеме:
 
+```text
 convert → train → test .pth → export .onnx → test .onnx → plots
+```
 convert — конвертация LabelMe/COCO/YOLO в формат модели.
 train — обучение с параметрами из env.
 test .pth — baseline mAP/mIoU на тестовой выборке.
@@ -439,7 +454,8 @@ export .onnx — экспорт для production.
 test .onnx — проверка, что экспорт не сломал качество.
 plots — графики: training curves, PR-curves (AUC-PR), confusion matrix, confidence profile.
 
-Единая структура логов
+### Единая структура логов
+```text
 logs/
 ├── 00_pipeline.log      # мастер-лог: все шаги с таймстампами и exit code
 ├── 01_train.log         # тренировка
@@ -451,11 +467,13 @@ logs/
     ├── 02_pr_curves.png
     ├── 03_confusion_matrix.png
     └── 04_confidence_profile.png
+```
 
 Первый файл при проблеме — 00_pipeline.log. Там видно, на каком шаге упало и с каким кодом.
 
-Единый запуск
+### Единый запуск
 
+```bash
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/runs:/workspace/runs \
@@ -471,20 +489,11 @@ docker run -it --rm --gpus all --shm-size=8g \
 Уже отклонены по этому правилу: Ultralytics YOLO и его OBB (AGPL-3.0), YOLO-World (GPL-3.0), веса InsightFace и SuperPoint (non-commercial), DUSt3R и исходный 3D Gaussian Splatting (non-commercial), FLUX.1-dev и FLUX.2 9B (non-commercial), файл весов IDEA-Research `groundingdino_swint_ogc.pth` (код Apache 2.0, на веса автор не дал подтверждения). Открытый аналог последнего — MM-Grounding-DINO.
 
 ## Лицензии
-```
 Все 48 контейнеров — commercial-clean. Можно использовать в закрытых коммерческих продуктах без раскрытия кода.
 
-|------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
-| Тип лицензии                 |                                                             Модели                                                                       |
-|------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
-| **MIT**                      | YOLOv9, ByteTrack, MiDaS, UniFace, RetinaFace, Table Transformer, BigGAN, Florence-2                                                     |
-|------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
-| **Apache 2.0**               | RF-DETR, D-FINE, MMDetection, MMDetection3D, Detectron2 (все), Double Head, DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, MONAI,    |
-|                              | LightOnOCR, PaddleOCR, MMOCR, timm, MMPretrain, Anomalib, PatchCore, MMTracking, MMPose, RTMPose, Depth Anything V2, Real-ESRGAN, MMagic,|
-|                              | LayoutParser, MMAction2, VideoMAE, FLUX.2 [klein] 4B, MM-Grounding-DINO, MMRotate, SAM 2, SigLIP 2                                      |
-|------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
-| **CreativeML Open RAIL++-M** | Stable Diffusion XL (коммерчески разрешена с ограничениями)                                                                              |
-|------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
-| **NVIDIA SLA**               | TensorRT (бесплатно, только для NVIDIA GPU)                                                                                              |
-|------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
-```
+| Тип лицензии | Модели |
+| --- | --- |
+| **MIT** | YOLOv9, ByteTrack, MiDaS, UniFace, RetinaFace, Table Transformer, BigGAN, Florence-2 |
+| **Apache 2.0** | RF-DETR, D-FINE, MMDetection, MMDetection3D, Detectron2 (все), Double Head, DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, MONAI, LightOnOCR, PaddleOCR, MMOCR, timm, MMPretrain, Anomalib, PatchCore, MMTracking, MMPose, RTMPose, Depth Anything V2, Real-ESRGAN, MMagic, LayoutParser, MMAction2, VideoMAE, FLUX.2 [klein] 4B, MM-Grounding-DINO, MMRotate, SAM 2, SigLIP 2 |
+| **CreativeML Open RAIL++-M** | Stable Diffusion XL (коммерчески разрешена с ограничениями) |
+| **NVIDIA SLA** | TensorRT (бесплатно, только для NVIDIA GPU) |
