@@ -1,0 +1,130 @@
+# =============================================================================
+# mmrotate_docker
+# MMRotate (OpenMMLab, Apache 2.0). Rotated boxes.
+# Default checkpoint: OpenMMLab Rotated RTMDet-S on DOTA, Apache 2.0.
+# Ultralytics OBB is not used: that stack is AGPL-3.0.
+# =============================================================================
+
+FROM pytorch/pytorch:2.4.1-cuda12.4-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN pip install --no-cache-dir -U openmim \
+    && mim install "mmengine>=0.10.3" "mmcv>=2.1.0,<2.3.0" "mmdet>=3.3.0" \
+    && pip install --no-cache-dir mmrotate opencv-python-headless
+
+ENV INPUT=/workspace/images \
+    OUTPUT=/workspace/runs/mmrotate \
+    CONFIG=rotated_rtmdet/rotated_rtmdet_s-3x-dota \
+    WEIGHTS_DIR=/workspace/weights/mmrotate \
+    SCORE_THR=0.3 \
+    MODE=infer
+
+RUN mkdir -p /workspace/images /workspace/runs /workspace/weights/mmrotate /workspace/logs
+
+COPY <<'PYTHON' /workspace/inference.py
+"""MMRotate inference. OpenMMLab code and weights: Apache 2.0.
+
+Boxes are rotated rectangles: cx, cy, w, h, angle in radians.
+"""
+import os
+import subprocess
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+
+
+def find_config(name: str) -> str:
+    import mmrotate
+    root = Path(mmrotate.__file__).resolve().parent
+    needle = name if name.endswith(".py") else name + ".py"
+    hits = [p for p in root.rglob("*.py") if p.as_posix().endswith(needle)]
+    if not hits:
+        raise SystemExit(f"config {name} is not inside the installed mmrotate package")
+    return str(hits[0])
+
+
+def ensure_checkpoint(config_name: str):
+    dest = Path(os.environ.get("WEIGHTS_DIR", "/workspace/weights/mmrotate"))
+    dest.mkdir(parents=True, exist_ok=True)
+    found = sorted(dest.rglob("*.pth"))
+    if not found:
+        subprocess.check_call(["mim", "download", "mmrotate", "--config", config_name, "--dest", str(dest)])
+        found = sorted(dest.rglob("*.pth"))
+    if not found:
+        raise SystemExit(f"no checkpoint in {dest}")
+    return str(found[-1])
+
+
+def draw(image, boxes, scores, thr, dest: Path):
+    canvas = image.copy()
+    for box, score in zip(boxes, scores):
+        if float(score) < thr:
+            continue
+        cx, cy, w, h, angle = [float(v) for v in box[:5]]
+        rect = ((cx, cy), (w, h), float(np.degrees(angle)))
+        pts = cv2.boxPoints(rect).astype(np.int32)
+        cv2.polylines(canvas, [pts], True, (0, 180, 255), 2)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(dest), canvas)
+
+
+def instances_of(result):
+    pred = getattr(result, "pred_instances", None)
+    if pred is None and isinstance(result, (list, tuple)) and result:
+        pred = getattr(result[0], "pred_instances", None)
+    if pred is None:
+        raise SystemExit("MMRotate result has no pred_instances")
+    return pred.bboxes.detach().cpu().numpy(), pred.scores.detach().cpu().numpy()
+
+
+def main():
+    import mmrotate  # noqa: F401  registers rotated boxes
+    from mmrotate.apis import inference_detector, init_detector
+
+    config_name = os.environ.get("CONFIG", "rotated_rtmdet/rotated_rtmdet_s-3x-dota")
+    weights = ensure_checkpoint(config_name)
+    config_path = find_config(Path(config_name).name)
+    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    model = init_detector(config_path, weights, device=device)
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/mmrotate"))
+    thr = float(os.environ.get("SCORE_THR", "0.3"))
+    exts = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
+    images = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.suffix.lower() in exts)
+    if not images:
+        raise SystemExit(f"no images in {src}")
+    for path in images:
+        result = inference_detector(model, str(path))
+        boxes, scores = instances_of(result)
+        image = cv2.imread(str(path))
+        draw(image, boxes, scores, thr, out / f"{path.stem}_rbox.jpg")
+        print(f"{path.name}: {int((scores >= thr).sum())} boxes")
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+COPY <<'SHELL' /workspace/run.sh
+#!/bin/bash
+set -e
+if [ "${MODE:-infer}" = "train" ]; then
+  if [ -z "${TRAIN_CONFIG}" ]; then
+    echo "MODE=train needs TRAIN_CONFIG pointing at an MMRotate config" >&2
+    exit 1
+  fi
+  mim run mmrotate tools/train.py "${TRAIN_CONFIG}" --work-dir /workspace/runs/train
+else
+  python /workspace/inference.py
+fi
+SHELL
+RUN chmod +x /workspace/run.sh
+
+ENTRYPOINT ["/workspace/run.sh"]

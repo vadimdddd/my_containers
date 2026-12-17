@@ -1,5 +1,5 @@
-CV Detection Pipeline: 9 моделей для детекции объектов
-Девять Docker-контейнеров для задач детекции объектов с permissive-лицензиями, позволяющими коммерческое использование без раскрытия кода.
+CV Detection Pipeline: 11 моделей для детекции объектов
+Одиннадцать Docker-контейнеров для задач детекции объектов с permissive-лицензиями, позволяющими коммерческое использование без раскрытия кода.
 
 Каждый контейнер — это полностью автоматический пайплайн:
 
@@ -59,6 +59,8 @@ Double Head R-CNN (Apache 2.0)
 7	Faster R-CNN (MMDetection)	Two-stage	Apache 2.0	LabelMe→COCO	Тот же Faster, вход LabelMe, экспорт mmdeploy
 8	Cascade R-CNN	Two-stage, 3 стадии	Apache 2.0	LabelMe→COCO	Точнее рамки: IoU 0.5, затем 0.6, затем 0.7
 9	Double Head R-CNN	Two-stage	Apache 2.0	LabelMe→COCO	+3.5 AP над Faster R-CNN
+10	MM-Grounding-DINO	Open-set, текст	Apache 2.0	фраза на кадре	Без обучения своих классов, веса OpenMMLab
+11	MMRotate	Rotated box	Apache 2.0	DOTA / свой конфиг	Объекты под углом
 Структура проекта
 text
 .
@@ -71,6 +73,8 @@ text
 ├── faster_rcnn_docker     # Faster R-CNN, MMDetection (Apache 2.0)
 ├── cascade_rcnn_docker    # Cascade R-CNN (Apache 2.0)
 ├── double_head_docker     # Double Head R-CNN (Apache 2.0)
+├── mm_grounding_dino_docker  # MM-Grounding-DINO, OpenMMLab (Apache 2.0)
+├── mmrotate_docker           # MMRotate, повёрнутые рамки (Apache 2.0)
 ├── prepare_sys                       # Windows: драйвер, WSL2, Docker, nvidia-container-toolkit
 ├── README.md
 │

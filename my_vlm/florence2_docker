@@ -1,0 +1,111 @@
+# =============================================================================
+# florence2_docker
+# Florence-2 (Microsoft, MIT). One text prompt: caption, OCR, detection,
+# phrase grounding. Weights: microsoft/Florence-2-base or Florence-2-large.
+# =============================================================================
+
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN pip install --no-cache-dir \
+        "transformers>=4.49,<4.58" \
+        timm einops accelerate \
+        opencv-python-headless pillow
+
+ENV HF_HOME=/workspace/weights/hf \
+    TASK=caption \
+    MODEL_ID=microsoft/Florence-2-base \
+    INPUT=/workspace/images \
+    OUTPUT=/workspace/runs/florence2
+
+RUN mkdir -p /workspace/images /workspace/runs /workspace/logs /workspace/weights/hf
+
+COPY <<'PYTHON' /workspace/inference.py
+"""Florence-2 inference. Weight license: MIT."""
+import json
+import os
+from pathlib import Path
+
+import torch
+from PIL import Image
+from transformers import AutoModelForCausalLM, AutoProcessor
+
+TASKS = {
+    "caption": "<CAPTION>",
+    "detailed_caption": "<DETAILED_CAPTION>",
+    "more_detailed_caption": "<MORE_DETAILED_CAPTION>",
+    "od": "<OD>",
+    "ocr": "<OCR>",
+    "ocr_with_region": "<OCR_WITH_REGION>",
+    "grounding": "<CAPTION_TO_PHRASE_GROUNDING>",
+    "dense_region": "<DENSE_REGION_CAPTION>",
+}
+
+
+def list_images(path: Path):
+    if path.is_file():
+        return [path]
+    exts = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+    return sorted(p for p in path.rglob("*") if p.suffix.lower() in exts)
+
+
+def main():
+    task_name = os.environ.get("TASK", "caption")
+    if task_name not in TASKS:
+        raise SystemExit("TASK must be one of: " + ", ".join(TASKS))
+    task_token = TASKS[task_name]
+    extra = os.environ.get("TEXT", "").strip()
+    prompt = task_token + extra if task_name == "grounding" and extra else task_token
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    dtype = torch.float16 if device == "cuda" else torch.float32
+    model_id = os.environ.get("MODEL_ID", "microsoft/Florence-2-base")
+    model = AutoModelForCausalLM.from_pretrained(
+        model_id, trust_remote_code=True, attn_implementation="eager",
+    ).to(device, dtype).eval()
+    processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
+
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/florence2"))
+    out.mkdir(parents=True, exist_ok=True)
+    images = list_images(src)
+    if not images:
+        raise SystemExit(f"no images in {src}")
+
+    records = []
+    for path in images:
+        image = Image.open(path).convert("RGB")
+        inputs = processor(text=prompt, images=image, return_tensors="pt")
+        inputs = {k: v.to(device) for k, v in inputs.items()}
+        if "pixel_values" in inputs:
+            inputs["pixel_values"] = inputs["pixel_values"].to(dtype)
+        with torch.inference_mode():
+            generated = model.generate(
+                input_ids=inputs["input_ids"],
+                pixel_values=inputs["pixel_values"],
+                max_new_tokens=int(os.environ.get("MAX_NEW_TOKENS", "1024")),
+                num_beams=3,
+                do_sample=False,
+            )
+        text = processor.batch_decode(generated, skip_special_tokens=False)[0]
+        parsed = processor.post_process_generation(
+            text, task=task_token, image_size=(image.width, image.height),
+        )
+        records.append({"file": str(path), "task": task_name, "prompt": prompt, "result": parsed})
+        print(path.name, parsed)
+
+    dest = out / "florence2.json"
+    dest.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[OK] {dest}")
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/inference.py"]

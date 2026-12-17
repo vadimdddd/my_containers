@@ -1,0 +1,143 @@
+# =============================================================================
+# sam2_docker
+# SAM 2.1 (Meta, Apache 2.0). A mask from a point or a box, including video.
+# It does not learn a private class list.
+# Default weights: facebook/sam2.1-hiera-small, Apache 2.0.
+# =============================================================================
+
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN git clone --depth 1 https://github.com/facebookresearch/sam2.git /opt/sam2 \
+    && pip install --no-cache-dir -e /opt/sam2 \
+    && pip install --no-cache-dir opencv-python-headless pillow huggingface_hub
+
+ENV HF_HOME=/workspace/weights/hf \
+    MODEL_ID=facebook/sam2.1-hiera-small \
+    INPUT=/workspace/images \
+    OUTPUT=/workspace/runs/sam2 \
+    POINTS= \
+    POINT_LABELS= \
+    BOX=
+
+RUN mkdir -p /workspace/images /workspace/runs /workspace/weights/hf
+
+COPY <<'PYTHON' /workspace/inference.py
+"""SAM 2.1 promptable masks. License: Apache 2.0.
+
+POINTS="x,y;x,y" and POINT_LABELS="1;0" (1 foreground, 0 background).
+BOX="x1,y1,x2,y2" in pixels. A video file uses the video predictor.
+"""
+import os
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+from PIL import Image
+
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+VIDEO_EXT = {".mp4", ".avi", ".mov", ".mkv"}
+
+
+def parse_points():
+    raw = os.environ.get("POINTS", "").strip()
+    labels = os.environ.get("POINT_LABELS", "").strip()
+    if not raw:
+        return None, None
+    pts = [[float(v) for v in pair.split(",")] for pair in raw.split(";") if pair]
+    labs = [int(v) for v in labels.split(";") if v] if labels else [1] * len(pts)
+    return np.array(pts, dtype=np.float32), np.array(labs, dtype=np.int32)
+
+
+def parse_box():
+    raw = os.environ.get("BOX", "").strip()
+    if not raw:
+        return None
+    return np.array([float(v) for v in raw.split(",")], dtype=np.float32)
+
+
+def save_mask(image_bgr, mask, score, dest: Path):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(dest.with_suffix(".png")), mask.astype(np.uint8) * 255)
+    overlay = image_bgr.copy()
+    overlay[mask.astype(bool)] = (0, 180, 255)
+    blended = cv2.addWeighted(image_bgr, 0.6, overlay, 0.4, 0)
+    cv2.imwrite(str(dest.with_name(dest.stem + "_overlay.jpg")), blended)
+    print(f"[OK] {dest.stem} score={score:.3f}")
+
+
+def run_image(path: Path, predictor, out: Path):
+    image = np.array(Image.open(path).convert("RGB"))
+    predictor.set_image(image)
+    pts, labs = parse_points()
+    box = parse_box()
+    masks, scores, _ = predictor.predict(
+        point_coords=pts, point_labels=labs, box=box, multimask_output=True,
+    )
+    best = int(np.argmax(scores))
+    bgr = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+    save_mask(bgr, masks[best], float(scores[best]), out / path.stem)
+
+
+def run_video(path: Path, model_id, device, out: Path):
+    from sam2.sam2_video_predictor import SAM2VideoPredictor
+    predictor = SAM2VideoPredictor.from_pretrained(model_id)
+    if device == "cuda":
+        predictor.cuda()
+    pts, labs = parse_points()
+    box = parse_box()
+    out.mkdir(parents=True, exist_ok=True)
+    kwargs = {}
+    if pts is not None:
+        kwargs["points"] = pts
+        kwargs["labels"] = labs
+    if box is not None:
+        kwargs["box"] = box
+    use_cuda = device == "cuda"
+    cast = torch.autocast("cuda", dtype=torch.bfloat16) if use_cuda else torch.autocast("cpu")
+    with torch.inference_mode(), cast:
+        state = predictor.init_state(str(path))
+        predictor.add_new_points_or_box(state, frame_idx=0, obj_id=1, **kwargs)
+        for frame_idx, _obj_ids, masks in predictor.propagate_in_video(state):
+            mask = masks[0, 0].detach().float().cpu().numpy() > 0
+            cv2.imwrite(str(out / f"{frame_idx:05d}.png"), mask.astype(np.uint8) * 255)
+            print("frame", frame_idx)
+
+
+def main():
+    if not (os.environ.get("POINTS", "").strip() or os.environ.get("BOX", "").strip()):
+        raise SystemExit("set POINTS or BOX")
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model_id = os.environ.get("MODEL_ID", "facebook/sam2.1-hiera-small")
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/sam2"))
+    out.mkdir(parents=True, exist_ok=True)
+    targets = [src] if src.is_file() else sorted(
+        p for p in src.rglob("*") if p.suffix.lower() in IMAGE_EXT | VIDEO_EXT
+    )
+    if not targets:
+        raise SystemExit(f"no images or videos in {src}")
+    image_predictor = None
+    for path in targets:
+        if path.suffix.lower() in VIDEO_EXT:
+            run_video(path, model_id, device, out / path.stem)
+        else:
+            if image_predictor is None:
+                from sam2.sam2_image_predictor import SAM2ImagePredictor
+                image_predictor = SAM2ImagePredictor.from_pretrained(model_id)
+                if device == "cuda":
+                    image_predictor.model.cuda()
+            run_image(path, image_predictor, out)
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/inference.py"]

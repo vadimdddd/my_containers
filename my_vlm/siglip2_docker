@@ -1,0 +1,127 @@
+# =============================================================================
+# siglip2_docker
+# SigLIP 2 (Google, Apache 2.0). Image and text embeddings, zero-shot labels,
+# search of a similar frame. Weights: google/siglip2-base-patch16-224.
+# =============================================================================
+
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN pip install --no-cache-dir "transformers>=4.49" pillow
+
+ENV HF_HOME=/workspace/weights/hf \
+    MODEL_ID=google/siglip2-base-patch16-224 \
+    INPUT=/workspace/images \
+    OUTPUT=/workspace/runs/siglip2 \
+    MODE=zeroshot \
+    LABELS=ok,defect
+
+RUN mkdir -p /workspace/images /workspace/queries /workspace/runs /workspace/weights/hf
+
+COPY <<'PYTHON' /workspace/inference.py
+"""SigLIP 2. Weight license: Apache 2.0.
+
+MODE=zeroshot  LABELS="ok,defect,joint" scores each image against the names.
+MODE=embed     writes one L2-normalized vector per image (.npy).
+MODE=search    ranks images in QUERIES against INPUT by cosine similarity.
+"""
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import torch
+from PIL import Image
+from transformers import AutoModel, AutoProcessor
+
+EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+
+
+def list_images(path: Path):
+    if path.is_file():
+        return [path]
+    return sorted(p for p in path.rglob("*") if p.suffix.lower() in EXTS)
+
+
+def l2(x):
+    return x / x.norm(dim=-1, keepdim=True).clamp(min=1e-8)
+
+
+def main():
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model_id = os.environ.get("MODEL_ID", "google/siglip2-base-patch16-224")
+    model = AutoModel.from_pretrained(model_id).to(device).eval()
+    processor = AutoProcessor.from_pretrained(model_id)
+    mode = os.environ.get("MODE", "zeroshot")
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/siglip2"))
+    out.mkdir(parents=True, exist_ok=True)
+    images = list_images(src)
+    if not images:
+        raise SystemExit(f"no images in {src}")
+
+    def image_vec(path: Path):
+        image = Image.open(path).convert("RGB")
+        inputs = processor(images=image, return_tensors="pt").to(device)
+        with torch.inference_mode():
+            feats = model.get_image_features(**inputs)
+        return l2(feats)[0].float().cpu()
+
+    if mode == "zeroshot":
+        labels = [x.strip() for x in os.environ.get("LABELS", "ok,defect").split(",") if x.strip()]
+        if not labels:
+            raise SystemExit("LABELS is empty")
+        records = []
+        for path in images:
+            image = Image.open(path).convert("RGB")
+            inputs = processor(
+                text=labels, images=image, padding="max_length", return_tensors="pt",
+            ).to(device)
+            with torch.inference_mode():
+                logits = model(**inputs).logits_per_image[0]
+            probs = torch.sigmoid(logits).float().cpu().tolist()
+            ranked = sorted(zip(labels, probs), key=lambda item: item[1], reverse=True)
+            records.append({"file": str(path), "scores": {name: float(score) for name, score in ranked}})
+            print(path.name, ranked[0])
+        dest = out / "zeroshot.json"
+        dest.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"[OK] {dest}")
+        return
+
+    vectors = []
+    for path in images:
+        vec = image_vec(path).numpy()
+        vectors.append(vec)
+        np.save(out / f"{path.stem}.npy", vec)
+        print("embed", path.name, vec.shape)
+
+    if mode == "search":
+        queries = list_images(Path(os.environ.get("QUERIES", "/workspace/queries")))
+        if not queries:
+            raise SystemExit("MODE=search needs images in QUERIES")
+        gallery = torch.tensor(np.stack(vectors))
+        hits = []
+        for query in queries:
+            q = image_vec(query)
+            sims = (gallery @ q).tolist()
+            order = sorted(zip(images, sims), key=lambda item: item[1], reverse=True)
+            hits.append({
+                "query": str(query),
+                "hits": [{"file": str(p), "cosine": float(s)} for p, s in order[:10]],
+            })
+            print(query.name, "->", order[0][0].name, f"{order[0][1]:.3f}")
+        dest = out / "search.json"
+        dest.write_text(json.dumps(hits, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"[OK] {dest}")
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/inference.py"]
