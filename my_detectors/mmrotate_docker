@@ -120,7 +120,20 @@ if [ "${MODE:-infer}" = "train" ]; then
     echo "MODE=train needs TRAIN_CONFIG pointing at an MMRotate config" >&2
     exit 1
   fi
-  mim run mmrotate tools/train.py "${TRAIN_CONFIG}" --work-dir /workspace/runs/train
+  LOAD_PATH="${LOAD_FROM:-}"
+  if [ "$LOAD_PATH" != "none" ]; then
+    if [ -z "$LOAD_PATH" ] && [ -f /workspace/weights/mmrotate/rotated_rtmdet_s-3x-dota-11f6ccf5.pth ]; then
+      LOAD_PATH=/workspace/weights/mmrotate/rotated_rtmdet_s-3x-dota-11f6ccf5.pth
+    fi
+  else
+    LOAD_PATH=""
+  fi
+  if [ -n "$LOAD_PATH" ]; then
+    echo "load_from: $LOAD_PATH"
+    mim run mmrotate tools/train.py "${TRAIN_CONFIG}" --work-dir /workspace/runs/train --cfg-options "load_from=${LOAD_PATH}"
+  else
+    mim run mmrotate tools/train.py "${TRAIN_CONFIG}" --work-dir /workspace/runs/train
+  fi
 else
   python /workspace/inference.py
 fi

@@ -1,21 +1,11 @@
 # =============================================================================
-# rtmpose_docker.dockerfile
-# RTMPose (Apache 2.0) ó real-time multi-person pose estimation.
-#
-# ¿–’»“≈ “”–¿:
-#   RTMPose ËÒÔÓÎ¸ÁÛÂÚ CSPNeXt backbone + SimCC head.
-#   œÓ‰‰ÂÊË‚‡ÂÚ ONNX Runtime Ë TensorRT ‰Îˇ Ï‡ÍÒËÏ‡Î¸ÌÓÈ ÒÍÓÓÒÚË [citation:3][citation:33]
-#
-# –≈«”À‹“¿“€:
-#   RTMPose-t: 65.9 AP (Body8, 256x192) [citation:18]
-#   RTMPose-m: 74.9 AP (Body8, 256x192) [citation:18]
-#   RTMPose-l: 76.7 AP (Body8, 256x192) [citation:18]
-#
-# œ–≈ƒŒ¡”◊≈ÕÕ€≈ ÃŒƒ≈À»:
-#   ¬ÒÂ ÏÓ‰ÂÎË ‰ÓÒÚÛÔÌ˚ Í‡Í .pth Ë ONNX SDK [citation:13][citation:33]
+# rtmpose_docker
+# RTMPose training uses MMPose v1.3.2. Inference stays on rtmlib ONNX.
+# Apache 2.0. Stack: PyTorch 2.1.0, CUDA 12.1, mmcv 2.1.0, mmdet 3.2.0.
+# The RTMPose .pth starter was not downloaded. LOAD_FROM can point at a file.
 # =============================================================================
 
-FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
+FROM pytorch/pytorch:2.1.0-cuda12.1-cudnn8-devel
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git wget libgl1 libglib2.0-0 libsm6 libxext6 libxrender-dev \
@@ -24,42 +14,141 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
-RUN pip install --no-cache-dir \
-    torchvision==0.11.0 torchaudio==0.10.0 \
-    --index-url https://download.pytorch.org/whl/cu113
+RUN pip install --no-cache-dir openmim \
+    && mim install "mmengine>=0.7.0,<1.0.0" \
+    && mim install "mmcv==2.1.0" \
+    && mim install "mmdet==3.2.0"
 
-RUN pip install --no-cache-dir \
-    mmcv-full==1.7.0 \
-    -f https://download.openmmlab.com/mmcv/dist/cu113/torch1.10.0/index.html
-
-# MMPose Ò ÔÓ‰‰ÂÊÍÓÈ RTMPose
-RUN git clone -b 'v0.29.0' https://github.com/open-mmlab/mmpose.git . \
+RUN git clone -b v1.3.2 --depth 1 https://github.com/open-mmlab/mmpose.git . \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir -v -e .
 
-RUN pip install --no-cache-dir xtcocotools
-
-# rtmlib ‰Îˇ Î∏„ÍÓ„Ó ËÌÙÂÂÌÒ‡ RTMPose ˜ÂÂÁ ONNX [citation:26][citation:33]
-RUN pip install --no-cache-dir rtmlib
+RUN pip install --no-cache-dir rtmlib xtcocotools
 
 RUN pip install --no-cache-dir \
     onnx onnxruntime onnxsim \
-    opencv-python-headless \
-    matplotlib seaborn pandas scipy \
-    tqdm
+    opencv-python-headless matplotlib seaborn pandas scipy tqdm scikit-learn
 
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots \
     /workspace/mmpose/data /workspace/work_dirs
 
-# =============================================================================
-#  ŒÕ¬≈–“¿÷»ﬂ ó Ú‡ ÊÂ, ˜ÚÓ Û MMPose (COCO Keypoints)
-# =============================================================================
+RUN rm -rf /workspace/mmpose && ln -s /workspace /workspace/mmpose
+
 COPY <<'PYTHON' /workspace/00_convert.py
-# ... (Ë‰ÂÌÚË˜ÌÓ mmpose_docker.dockerfile)
+"""
+LabelMe JSON > COCO format –¥–ª—è MMPose.
+
+–§–û–†–ú–ê–¢ COCO Keypoints:
+  annotations[].keypoints = [x1, y1, v1, x2, y2, v2, ...]
+  –≥–¥–µ v = 0 (–Ω–µ —Ä–∞–∑–º–µ—á–µ–Ω–æ), 1 (—Ä–∞–∑–º–µ—á–µ–Ω–æ, –Ω–µ –≤–∏–¥–Ω–æ), 2 (–≤–∏–¥–∏–º–æ)
+"""
+import os, sys, glob, json, shutil
+import cv2
+import numpy as np
+from sklearn.model_selection import train_test_split
+
+DATASETS_DIR = os.environ.get("DATASETS_DIR", "/workspace/datasets")
+OUT_DIR = os.environ.get("MMPOSE_DATA_DIR", "/workspace/mmpose/data/custom_pose")
+OBJ_NAMES_FILE = os.environ.get("OBJ_NAMES_FILE", "obj.names")
+SPLIT_SIZE = float(os.environ.get("SPLIT_SIZE", "0.2"))
+RANDOM_STATE = int(os.environ.get("RANDOM_STATE", "42"))
+NUM_KEYPOINTS = int(os.environ.get("NUM_KEYPOINTS", "17"))
+
+def convert_to_coco(json_files, label_list, out_path, img_dir):
+    images, annotations = [], []
+    ann_id = 0
+    img_id = 0
+
+    for jp in json_files:
+        base = os.path.splitext(os.path.basename(jp))[0]
+        src_dir = os.path.dirname(jp)
+        jpg = os.path.join(src_dir, base + '.jpg')
+        if not os.path.exists(jpg):
+            continue
+
+        img_out = os.path.join(img_dir, base + '.jpg')
+        shutil.copy2(jpg, img_out)
+        img = cv2.imread(img_out)
+        if img is None:
+            continue
+        h, w = img.shape[:2]
+
+        images.append({"id": img_id, "file_name": base + '.jpg',
+                       "width": w, "height": h})
+
+        with open(jp, encoding='utf-8') as f:
+            data = json.load(f)
+
+        for shape in data.get('shapes', []):
+            if shape['label'] not in label_list:
+                continue
+            # –î–ª—è keypoints: shape –¥–æ–ª–∂–µ–Ω –±—ã—Ç—å —Ç–æ—á–∫–æ–π (point), –Ω–µ –ø–æ–ª–∏–≥–æ–Ω–æ–º
+            pts = shape['points']
+            if len(pts) != NUM_KEYPOINTS:
+                continue
+
+            # keypoints —Ñ–æ—Ä–º–∞—Ç: [x1, y1, v1, x2, y2, v2, ...]
+            kpts_flat = []
+            for pt in pts:
+                kpts_flat.extend([pt[0], pt[1], 2])  # v=2 (visible)
+
+            # bbox –≤–æ–∫—Ä—É–≥ –≤—Å–µ—Ö keypoints
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+            x_min, y_min = max(0, min(xs)), max(0, min(ys))
+            x_max, y_max = min(w, max(xs)), min(h, max(ys))
+            bw, bh = x_max - x_min, y_max - y_min
+
+            annotations.append({
+                "id": ann_id,
+                "image_id": img_id,
+                "category_id": 1,  # person
+                "keypoints": kpts_flat,
+                "num_keypoints": NUM_KEYPOINTS,
+                "bbox": [int(x_min), int(y_min), int(bw), int(bh)],
+                "area": int(bw * bh),
+                "iscrowd": 0,
+            })
+            ann_id += 1
+        img_id += 1
+
+    categories = [{"id": 1, "name": "person",
+                   "keypoints": [f"kp_{i}" for i in range(NUM_KEYPOINTS)],
+                   "skeleton": []}]
+    coco = {"images": images, "annotations": annotations, "categories": categories}
+    with open(out_path, 'w') as f:
+        json.dump(coco, f)
+    print(f"[OK] {out_path}: {len(images)} images, {len(annotations)} annotations")
+
+def main():
+    for sub in ['train', 'val']:
+        os.makedirs(os.path.join(OUT_DIR, 'images', sub), exist_ok=True)
+        os.makedirs(os.path.join(OUT_DIR, 'annotations'), exist_ok=True)
+
+    obj_path = os.path.join(DATASETS_DIR, OBJ_NAMES_FILE)
+    with open(obj_path) as f:
+        LABEL_LIST = [l.strip() for l in f if l.strip()]
+
+    all_json = []
+    for dp, dn, fn in os.walk(DATASETS_DIR):
+        all_json.extend(sorted(glob.glob(os.path.join(dp, '*.json'))))
+
+    train_json, val_json = train_test_split(all_json, test_size=SPLIT_SIZE,
+                                              random_state=RANDOM_STATE)
+
+    convert_to_coco(train_json, LABEL_LIST,
+                    os.path.join(OUT_DIR, 'annotations', 'train.json'),
+                    os.path.join(OUT_DIR, 'images', 'train'))
+    convert_to_coco(val_json, LABEL_LIST,
+                    os.path.join(OUT_DIR, 'annotations', 'val.json'),
+                    os.path.join(OUT_DIR, 'images', 'val'))
+
+if __name__ == '__main__':
+    main()
 PYTHON
 
 # =============================================================================
-# “–≈Õ»–Œ¬ ¿ RTMPose
+# –°–¢–ê–î–ò–Ø 1: –¢–†–ï–ù–ò–†–û–í–ö–ê
 # =============================================================================
 COPY <<'SHELL' /workspace/01_train.sh
 #!/bin/bash
@@ -67,19 +156,26 @@ set -e
 LOG_FILE=${LOG_FILE:-/workspace/logs/01_train.log}
 {
 echo "=== RTMPose Training ==="
-echo "Config: ${CONFIG:-configs/body_2d_keypoint/rtmpose/coco/rtmpose-s_8xb256-420e_coco-256x192.py}"
+CONFIG_TO_USE=${CONFIG:-configs/body_2d_keypoint/rtmpose/coco/rtmpose-s_8xb256-420e_coco-256x192.py}
+echo "Config: $CONFIG_TO_USE"
+CFG_ARGS=()
+if [ "${LOAD_FROM:-}" = "none" ]; then
+    echo "load_from: none"
+elif [ -n "${LOAD_FROM:-}" ]; then
+    echo "load_from: $LOAD_FROM"
+    CFG_ARGS=(--cfg-options "load_from=${LOAD_FROM}")
+else
+    echo "load_from: none, RTMPose starter checkpoint is not on disk"
+fi
 cd /workspace/mmpose
-python tools/train.py ${CONFIG} --work-dir /workspace/work_dirs/${RUN_NAME:-rtmpose}
+python tools/train.py ${CONFIG_TO_USE} --work-dir /workspace/work_dirs/${RUN_NAME:-rtmpose} "${CFG_ARGS[@]}"
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/01_train.sh
 
-# =============================================================================
-# »Õ‘≈–≈Õ— ˜ÂÂÁ rtmlib (ONNX Runtime)
-# =============================================================================
 COPY <<'PYTHON' /workspace/inference.py
 """
-RTMPose inference ˜ÂÂÁ rtmlib (ONNX Runtime).
+RTMPose inference —á–µ—Ä–µ–∑ rtmlib (ONNX Runtime).
 """
 import os, time, argparse
 import cv2

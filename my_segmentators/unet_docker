@@ -1,17 +1,17 @@
 # =============================================================================
 # unet_docker.dockerfile
-# U-Net (Apache 2.0, MMSegmentation v0.30.0) — semantic segmentation.
+# U-Net (Apache 2.0, MMSegmentation v0.30.0) вЂ” semantic segmentation.
 #
-# АРХИТЕКТУРА:
-#   Encoder-decoder с skip connections. Классическая U-образная форма.
+# РђР РҐРРўР•РљРўРЈР Рђ:
+#   Encoder-decoder СЃ skip connections. РљР»Р°СЃСЃРёС‡РµСЃРєР°СЏ U-РѕР±СЂР°Р·РЅР°СЏ С„РѕСЂРјР°.
 #
-# ПОЧЕМУ U-Net:
-#   - Лёгкая (17.91 GB памяти для обучения на Cityscapes)
-#   - Хороша для медицинских и промышленных задач с малым числом классов
-#   - Готовая реализация в MMSegmentation: configs/unet/
-#   - fcn_unet_s5-d16_4x4_512x1024_160k_cityscapes — базовая конфигурация [citation:32]
+# РџРћР§Р•РњРЈ U-Net:
+#   - Р›С‘РіРєР°СЏ (17.91 GB РїР°РјСЏС‚Рё РґР»СЏ РѕР±СѓС‡РµРЅРёСЏ РЅР° Cityscapes)
+#   - РҐРѕСЂРѕС€Р° РґР»СЏ РјРµРґРёС†РёРЅСЃРєРёС… Рё РїСЂРѕРјС‹С€Р»РµРЅРЅС‹С… Р·Р°РґР°С‡ СЃ РјР°Р»С‹Рј С‡РёСЃР»РѕРј РєР»Р°СЃСЃРѕРІ
+#   - Р“РѕС‚РѕРІР°СЏ СЂРµР°Р»РёР·Р°С†РёСЏ РІ MMSegmentation: configs/unet/
+#   - fcn_unet_s5-d16_4x4_512x1024_160k_cityscapes вЂ” Р±Р°Р·РѕРІР°СЏ РєРѕРЅС„РёРіСѓСЂР°С†РёСЏ [citation:32]
 #
-# СОВМЕСТИМОСТЬ ВЕРСИЙ:
+# РЎРћР’РњР•РЎРўРРњРћРЎРўР¬ Р’Р•Р РЎРР™:
 #   MMSegmentation v0.30.0 + mmcv-full 1.7.0 + torch 1.10.0 + cu113.
 # =============================================================================
 
@@ -50,8 +50,10 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots \
     /workspace/mmsegmentation/data /workspace/work_dirs
 
+RUN rm -rf /workspace/mmsegmentation && ln -s /workspace /workspace/mmsegmentation
+
 COPY <<'PYTHON' /workspace/00_convert.py
-"""LabelMe JSON > PNG masks для MMSegmentation."""
+"""LabelMe JSON > PNG masks РґР»СЏ MMSegmentation."""
 import os, sys, glob, json, shutil
 import cv2
 import numpy as np
@@ -142,9 +144,31 @@ LOG_FILE=${LOG_FILE:-/workspace/logs/01_train.log}
 {
 echo "=== U-Net Training ==="
 echo "Timestamp: $(date)"
+pick_load_from() {
+  local default_file="$1"
+  if [ "${LOAD_FROM:-}" = "none" ]; then
+    return 0
+  fi
+  if [ -n "${LOAD_FROM:-}" ]; then
+    printf '%s' "$LOAD_FROM"
+    return 0
+  fi
+  if [ -f "$default_file" ]; then
+    printf '%s' "$default_file"
+  fi
+}
+CONFIG_TO_USE=${CONFIG:-configs/unet/fcn_unet_s5-d16_4x4_512x1024_160k_cityscapes.py}
+LOAD_PATH=$(pick_load_from /workspace/weights/mmseg/fcn_unet_s5-d16_4x4_512x1024_160k_cityscapes_20211210_145204-6860854e.pth)
+CFG_ARGS=()
+if [ -n "$LOAD_PATH" ]; then
+    echo "load_from: $LOAD_PATH"
+    CFG_ARGS=(--cfg-options "load_from=${LOAD_PATH}")
+else
+    echo "load_from: none"
+fi
+echo "Config: $CONFIG_TO_USE"
 cd /workspace/mmsegmentation
-python tools/train.py ${CONFIG:-configs/unet/unet-s5-d16_fcn_4xb4-160k_cityscapes-512x1024.py} \
-    --work-dir /workspace/work_dirs/${RUN_NAME:-unet}
+python tools/train.py ${CONFIG_TO_USE} --work-dir /workspace/work_dirs/${RUN_NAME:-unet} "${CFG_ARGS[@]}"
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/01_train.sh

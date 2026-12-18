@@ -20,6 +20,7 @@ hf/google/siglip2-large-patch16-256/	https://huggingface.co/google/siglip2-large
 hf/Intel/dpt-beit-large-512/	https://huggingface.co/Intel/dpt-beit-large-512
 hf/Intel/dpt-swinv2-tiny-256/	https://huggingface.co/Intel/dpt-swinv2-tiny-256
 hf/lightonai/LightOnOCR-2-1B/	https://huggingface.co/lightonai/LightOnOCR-2-1B
+hf/lightonai/LightOnOCR-2-1B-base/	https://huggingface.co/lightonai/LightOnOCR-2-1B-base
 hf/microsoft/Florence-2-base/	https://huggingface.co/microsoft/Florence-2-base
 hf/microsoft/Florence-2-large/	https://huggingface.co/microsoft/Florence-2-large  # без pytorch_model.bin, берётся safetensors
 hf/microsoft/table-transformer-detection/	https://huggingface.co/microsoft/table-transformer-detection/tree/no_timm  # revision no_timm

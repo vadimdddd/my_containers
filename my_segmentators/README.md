@@ -156,13 +156,15 @@ docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
 | DeepLabV3+ | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
 | U-Net | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
 | SegFormer | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
-| PIDNet | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
-| Mask2Former | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| PIDNet | 2.1.0 | 12.1 | pytorch/pytorch:2.1.0-cuda12.1-cudnn8-devel |
+| Mask2Former | 2.1.0 | 12.1 | pytorch/pytorch:2.1.0-cuda12.1-cudnn8-devel |
 | Mask R-CNN | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
 | MONAI | 24.08 | 12.x | nvcr.io/nvidia/pytorch:24.08-py3 |
-⚠️ Первые шесть жёстко завязаны на MMSegmentation v0.30.0 + mmcv-full 1.7.0 + torch 1.10.0 + cu113. Не меняй базовый образ — иначе пайплайн сломается на импортах.
+DeepLabV3+, U-Net и SegFormer остаются на MMSegmentation v0.30.0, mmcv-full 1.7.0 и torch 1.10.0. PIDNet и Mask2Former стоят на MMSegmentation v1.2.2, mmcv 2.1.0 и torch 2.1.0: в v0.30.0 нет их конфигов. Базовый образ каждого контейнера уже зафиксирован.
 
-⚠️ Mask2Former требует mmdet. Без него падает с TypeError: Mask2FormerHead ... unexpected keyword argument 'in_channels'. В контейнере mmdet==2.27.0 уже установлен.
+Mask2Former требует mmdet. В контейнере установлен mmdet 3.2.0.
+
+Если в контейнер смонтирован `weights/`, обучение стартует с локального чекпоинта. `LOAD_FROM=none` отключает это. Свой путь задаётся через `LOAD_FROM`. У стартового чекпоинта число классов может не совпасть со своим датасетом: тогда ставь `LOAD_FROM=none`.
 
 ## Подготовка данных
 Semantic segmentation (DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former)
@@ -283,7 +285,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
     -e NUM_CLASSES=3 \
-    -e CONFIG=configs/unet/unet-s5-d16_fcn_4xb4-160k_cityscapes-512x1024.py \
+    -e CONFIG=configs/unet/fcn_unet_s5-d16_4x4_512x1024_160k_cityscapes.py \
     -e RUN_NAME=unet-mydata \
     unet-seg
 ```
@@ -292,7 +294,7 @@ docker run -it --rm --gpus all --shm-size=8g \
 | Переменная | Обязательна | Дефолт | Описание |
 | --- | --- | --- | --- |
 | NUM_CLASSES | нет | 3 | Число классов |
-| CONFIG | нет | configs/unet/unet-s5-d16_fcn_4xb4-160k_cityscapes-512x1024.py | Конфиг MMSeg |
+| CONFIG | нет | configs/unet/fcn_unet_s5-d16_4x4_512x1024_160k_cityscapes.py | Конфиг MMSeg |
 | RUN_NAME | нет | unet | Имя запуска |
 Остальные переменные — как у DeepLabV3+.
 
@@ -324,7 +326,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
     -e NUM_CLASSES=3 \
-    -e CONFIG=configs/segformer/segformer_mit-b2_8xb1-160k_cityscapes-1024x1024.py \
+    -e CONFIG=configs/segformer/segformer_mit-b2_8x1_1024x1024_160k_cityscapes.py \
     -e RUN_NAME=segformer-mydata \
     segformer
 ```
@@ -333,12 +335,12 @@ docker run -it --rm --gpus all --shm-size=8g \
 | Переменная | Обязательна | Дефолт | Описание |
 | --- | --- | --- | --- |
 | NUM_CLASSES | нет | 3 | Число классов |
-| CONFIG | нет | configs/segformer/segformer_mit-b2_8xb1-160k_cityscapes-1024x1024.py | Конфиг MMSeg |
+| CONFIG | нет | configs/segformer/segformer_mit-b2_8x1_1024x1024_160k_cityscapes.py | Конфиг MMSeg |
 | RUN_NAME | нет | segformer | Имя запуска |
 Остальные переменные — как у DeepLabV3+.
 
 ## PIDNet
-Репозиторий: MMSegmentation v0.30.0 (официальная реализация в MMSeg)
+Репозиторий: MMSegmentation v1.2.2 (официальная реализация в MMSeg)
 Архитектура: три ветки P (detail), I (context), D (boundary). Вдохновлена PID-контроллером.
 Лицензия: Apache 2.0.
 
@@ -387,7 +389,7 @@ docker run -it --rm --gpus all --shm-size=8g \
 Остальные переменные — как у DeepLabV3+.
 
 ## Mask2Former
-Репозиторий: MMSegmentation v0.30.0 + mmdet
+Репозиторий: MMSegmentation v1.2.2 + mmdet 3.2.0
 Архитектура: Masked-attention Mask Transformer.
 Лицензия: Apache 2.0.
 
@@ -403,7 +405,7 @@ Swin-L: 83.52 mIoU
 Устойчива к изменениям контраста (в отличие от U-Net и SegFormer) — важное свойство для задач с переменным освещением.
 
 ⚠️ Требует mmdet
-Mask2Former падает без MMDetection с TypeError: Mask2FormerHead ... unexpected keyword argument 'in_channels'. В контейнере mmdet==2.27.0 уже установлен.
+Mask2Former падает без MMDetection. В контейнере установлен mmdet 3.2.0. Экспорт ONNX идёт через MMDeploy, потому что в MMSegmentation 1.2.2 нет pytorch2onnx.py.
 
 ### Сборка и запуск
 ```bash

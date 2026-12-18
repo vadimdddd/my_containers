@@ -47,7 +47,7 @@
 - 5.71 страниц/сек на H100 (~493k страниц/день) за <$0.01 за 1000 страниц.
 - Скорость: 3.3× быстрее Chandra OCR, 1.7× быстрее OlmOCR, 5× быстрее dots.ocr [citation:7].
 
-**Варианты:** `LightOnOCR-2-1B` (лучший OCR), `-bbox` (bounding boxes), `-base` (для файн-тюнинга) [citation:1].
+**Варианты:** `LightOnOCR-2-1B` (лучший OCR), `-bbox` (bounding boxes), `-base` (для файн-тюнинга). Инференс берёт `weights/hf/lightonai/LightOnOCR-2-1B`. Файн-тюнинг берёт `weights/hf/lightonai/LightOnOCR-2-1B-base`. Ссылка на base: https://huggingface.co/lightonai/LightOnOCR-2-1B-base
 
 **Файн-тюнинг:** LoRA/QLoRA. Требует 24GB+ VRAM для full-precision, ~8GB для 4-bit [citation:2][citation:8].
 

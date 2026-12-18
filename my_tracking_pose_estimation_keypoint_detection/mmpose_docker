@@ -1,15 +1,15 @@
 # =============================================================================
 # mmpose_docker.dockerfile
-# MMPose v0.29.0 (Apache 2.0) — модульный pose estimation.
+# MMPose v0.29.0 (Apache 2.0) вЂ” РјРѕРґСѓР»СЊРЅС‹Р№ pose estimation.
 #
-# НАЗНАЧЕНИЕ:
+# РќРђР—РќРђР§Р•РќРР•:
 #   - 2D body pose (COCO 17 keypoints).
 #   - Face, hand, animal keypoints.
-#   - Top-down и bottom-up пайплайны.
+#   - Top-down Рё bottom-up РїР°Р№РїР»Р°Р№РЅС‹.
 #
-# СОВМЕСТИМОСТЬ ВЕРСИЙ:
-#   MMPose 0.29.0 требует mmcv-full>=1.3.8,<1.7.0 [citation:6]
-#   Используем mmcv-full 1.7.0 для совместимости с mmdet [citation:2]
+# РЎРћР’РњР•РЎРўРРњРћРЎРўР¬ Р’Р•Р РЎРР™:
+#   MMPose 0.29.0 С‚СЂРµР±СѓРµС‚ mmcv-full>=1.3.8,<1.7.0 [citation:6]
+#   РСЃРїРѕР»СЊР·СѓРµРј mmcv-full 1.7.0 РґР»СЏ СЃРѕРІРјРµСЃС‚РёРјРѕСЃС‚Рё СЃ mmdet [citation:2]
 # =============================================================================
 
 FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
@@ -34,7 +34,7 @@ RUN git clone -b 'v0.29.0' https://github.com/open-mmlab/mmpose.git . \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir -v -e .
 
-# xtcocotools (частая проблема при установке) [citation:6]
+# xtcocotools (С‡Р°СЃС‚Р°СЏ РїСЂРѕР±Р»РµРјР° РїСЂРё СѓСЃС‚Р°РЅРѕРІРєРµ) [citation:6]
 RUN pip install --no-cache-dir xtcocotools
 
 RUN pip install --no-cache-dir \
@@ -45,16 +45,18 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots \
     /workspace/mmpose/data /workspace/work_dirs
 
+RUN rm -rf /workspace/mmpose && ln -s /workspace /workspace/mmpose
+
 # =============================================================================
-# СТАДИЯ 0: КОНВЕРТАЦИЯ ДАТАСЕТА
+# РЎРўРђР”РРЇ 0: РљРћРќР’Р•Р РўРђР¦РРЇ Р”РђРўРђРЎР•РўРђ
 # =============================================================================
 COPY <<'PYTHON' /workspace/00_convert.py
 """
-LabelMe JSON > COCO format для MMPose.
+LabelMe JSON > COCO format РґР»СЏ MMPose.
 
-ФОРМАТ COCO Keypoints:
+Р¤РћР РњРђРў COCO Keypoints:
   annotations[].keypoints = [x1, y1, v1, x2, y2, v2, ...]
-  где v = 0 (не размечено), 1 (размечено, не видно), 2 (видимо)
+  РіРґРµ v = 0 (РЅРµ СЂР°Р·РјРµС‡РµРЅРѕ), 1 (СЂР°Р·РјРµС‡РµРЅРѕ, РЅРµ РІРёРґРЅРѕ), 2 (РІРёРґРёРјРѕ)
 """
 import os, sys, glob, json, shutil
 import cv2
@@ -96,17 +98,17 @@ def convert_to_coco(json_files, label_list, out_path, img_dir):
         for shape in data.get('shapes', []):
             if shape['label'] not in label_list:
                 continue
-            # Для keypoints: shape должен быть точкой (point), не полигоном
+            # Р”Р»СЏ keypoints: shape РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ С‚РѕС‡РєРѕР№ (point), РЅРµ РїРѕР»РёРіРѕРЅРѕРј
             pts = shape['points']
             if len(pts) != NUM_KEYPOINTS:
                 continue
 
-            # keypoints формат: [x1, y1, v1, x2, y2, v2, ...]
+            # keypoints С„РѕСЂРјР°С‚: [x1, y1, v1, x2, y2, v2, ...]
             kpts_flat = []
             for pt in pts:
                 kpts_flat.extend([pt[0], pt[1], 2])  # v=2 (visible)
 
-            # bbox вокруг всех keypoints
+            # bbox РІРѕРєСЂСѓРі РІСЃРµС… keypoints
             xs = [p[0] for p in pts]
             ys = [p[1] for p in pts]
             x_min, y_min = max(0, min(xs)), max(0, min(ys))
@@ -162,7 +164,7 @@ if __name__ == '__main__':
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 1: ТРЕНИРОВКА
+# РЎРўРђР”РРЇ 1: РўР Р•РќРР РћР’РљРђ
 # =============================================================================
 COPY <<'SHELL' /workspace/01_train.sh
 #!/bin/bash
@@ -171,11 +173,31 @@ LOG_FILE=${LOG_FILE:-/workspace/logs/01_train.log}
 {
 echo "=== MMPose Training ==="
 echo "Timestamp: $(date)"
-echo "Config: ${CONFIG:-configs/body_2d_keypoint/topdown_heatmap/coco/td-hm_hrnet-w32_8xb64-210e_coco-256x192.py}"
-echo "---"
-
+pick_load_from() {
+  local default_file="$1"
+  if [ "${LOAD_FROM:-}" = "none" ]; then
+    return 0
+  fi
+  if [ -n "${LOAD_FROM:-}" ]; then
+    printf '%s' "$LOAD_FROM"
+    return 0
+  fi
+  if [ -f "$default_file" ]; then
+    printf '%s' "$default_file"
+  fi
+}
+CONFIG_TO_USE=${CONFIG:-configs/body/2d_kpt_sview_rgb_img/topdown_heatmap/coco/hrnet_w32_coco_256x192.py}
+LOAD_PATH=$(pick_load_from /workspace/weights/mmpose/hrnet_w32_coco_256x192-c78dce93_20200708.pth)
+CFG_ARGS=()
+if [ -n "$LOAD_PATH" ]; then
+    echo "load_from: $LOAD_PATH"
+    CFG_ARGS=(--cfg-options "load_from=${LOAD_PATH}")
+else
+    echo "load_from: none"
+fi
+echo "Config: $CONFIG_TO_USE"
 cd /workspace/mmpose
-python tools/train.py ${CONFIG} --work-dir /workspace/work_dirs/${RUN_NAME:-mmpose}
+python tools/train.py ${CONFIG_TO_USE} --work-dir /workspace/work_dirs/${RUN_NAME:-mmpose} "${CFG_ARGS[@]}"
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/01_train.sh

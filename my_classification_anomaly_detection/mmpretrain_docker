@@ -1,15 +1,15 @@
 # =============================================================================
 # mmpretrain_docker.dockerfile
-# MMPretrain (Apache 2.0) ó OpenMMLab ÍÎ‡ÒÒËÙËÍ‡ˆËˇ.
+# MMPretrain (Apache 2.0) ‚Äî OpenMMLab –∫–ª–∞—Å—Å–∏—Ñ–∏–∫–∞—Ü–∏—è.
 #
-# Õ¿«Õ¿◊≈Õ»≈:
-#   -  Î‡ÒÒËÙËÍ‡ˆËˇ, self-supervised learning, retrieval.
-#   - ÃÓ‰ÛÎ¸Ì˚È ÍÓÌÒÚÛÍÚÓ (backbone + head + loss).
-#   - Fine-tuning ˜ÂÂÁ ÍÓÌÙË„Ë [citation:20][citation:21].
+# –ù–ê–ó–ù–ê–ß–ï–ù–ò–ï:
+#   - –ö–ª–∞—Å—Å–∏—Ñ–∏–∫–∞—Ü–∏—è, self-supervised learning, retrieval.
+#   - –ú–æ–¥—É–ª—å–Ω—ã–π –∫–æ–Ω—Å—Ç—Ä—É–∫—Ç–æ—Ä (backbone + head + loss).
+#   - Fine-tuning —á–µ—Ä–µ–∑ –∫–æ–Ω—Ñ–∏–≥–∏ [citation:20][citation:21].
 #
-# Œ—Œ¡≈ÕÕŒ—“‹:
-#   Fine-tuning ‰ÂÎ‡ÂÚÒˇ ˜ÂÂÁ config inheritance: ÍÓÔËÛÂ¯¸ ·‡ÁÓ‚˚È ÍÓÌÙË„,
-#   ÏÂÌˇÂ¯¸ num_classes Ë frozen_stages [citation:20].
+# –û–°–û–ë–ï–ù–ù–û–°–¢–¨:
+#   Fine-tuning –¥–µ–ª–∞–µ—Ç—Å—è —á–µ—Ä–µ–∑ config inheritance: –∫–æ–ø–∏—Ä—É–µ—à—å –±–∞–∑–æ–≤—ã–π –∫–æ–Ω—Ñ–∏–≥,
+#   –º–µ–Ω—è–µ—à—å num_classes –∏ frozen_stages [citation:20].
 # =============================================================================
 
 FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
@@ -42,9 +42,11 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots \
     /workspace/mmpretrain/data /workspace/work_dirs
 
-#  ÓÌ‚ÂÚ‡ˆËˇ ó Ú‡ ÊÂ, ˜ÚÓ ‚ timm_docker (LabelMe > Ô‡ÔÍË ÍÎ‡ÒÒÓ‚)
+RUN rm -rf /workspace/mmpretrain && ln -s /workspace /workspace/mmpretrain
+
+# –ö–æ–Ω–≤–µ—Ä—Ç–∞—Ü–∏—è ‚Äî —Ç–∞ –∂–µ, —á—Ç–æ –≤ timm_docker (LabelMe > –ø–∞–ø–∫–∏ –∫–ª–∞—Å—Å–æ–≤)
 COPY <<'PYTHON' /workspace/00_convert.py
-# ... (Ë‰ÂÌÚË˜ÌÓ timm_docker.dockerfile, ÌÓ OUT_DIR = /workspace/mmpretrain/data/custom)
+# ... (–∏–¥–µ–Ω—Ç–∏—á–Ω–æ timm_docker.dockerfile, –Ω–æ OUT_DIR = /workspace/mmpretrain/data/custom)
 PYTHON
 
 COPY <<'SHELL' /workspace/01_train.sh
@@ -54,10 +56,31 @@ LOG_FILE=${LOG_FILE:-/workspace/logs/01_train.log}
 {
 echo "=== MMPretrain Training ==="
 echo "Timestamp: $(date)"
+pick_load_from() {
+  local default_file="$1"
+  if [ "${LOAD_FROM:-}" = "none" ]; then
+    return 0
+  fi
+  if [ -n "${LOAD_FROM:-}" ]; then
+    printf '%s' "$LOAD_FROM"
+    return 0
+  fi
+  if [ -f "$default_file" ]; then
+    printf '%s' "$default_file"
+  fi
+}
+CONFIG_TO_USE=${CONFIG:-configs/resnet/resnet50_8xb32_in1k.py}
+LOAD_PATH=$(pick_load_from /workspace/weights/mmpretrain/resnet50_8xb32_in1k_20210831-ea4938fc.pth)
+CFG_ARGS=()
+if [ -n "$LOAD_PATH" ]; then
+    echo "load_from: $LOAD_PATH"
+    CFG_ARGS=(--cfg-options "load_from=${LOAD_PATH}")
+else
+    echo "load_from: none"
+fi
+echo "Config: $CONFIG_TO_USE"
 cd /workspace/mmpretrain
-# »ÒÔÓÎ¸ÁÛÂÏ ÍÓÌÙË„ Ò Í‡ÒÚÓÏÌ˚Ï ‰‡Ú‡ÒÂÚÓÏ
-python tools/train.py ${CONFIG:-configs/resnet/resnet50_8xb32_in1k.py} \
-    --work-dir /workspace/work_dirs/${RUN_NAME:-mmpretrain}
+python tools/train.py ${CONFIG_TO_USE} --work-dir /workspace/work_dirs/${RUN_NAME:-mmpretrain} "${CFG_ARGS[@]}"
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/01_train.sh

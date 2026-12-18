@@ -110,7 +110,20 @@ if [ "${MODE:-infer}" = "train" ]; then
     echo "MODE=train needs TRAIN_CONFIG pointing at an MMDetection config" >&2
     exit 1
   fi
-  mim run mmdet tools/train.py "${TRAIN_CONFIG}" --work-dir /workspace/runs/train
+  LOAD_PATH="${LOAD_FROM:-}"
+  if [ "$LOAD_PATH" != "none" ]; then
+    if [ -z "$LOAD_PATH" ] && [ -f /workspace/weights/mm_grounding_dino/grounding_dino_swin-t_pretrain_obj365_goldg_20231122_132602-4ea751ce.pth ]; then
+      LOAD_PATH=/workspace/weights/mm_grounding_dino/grounding_dino_swin-t_pretrain_obj365_goldg_20231122_132602-4ea751ce.pth
+    fi
+  else
+    LOAD_PATH=""
+  fi
+  if [ -n "$LOAD_PATH" ]; then
+    echo "load_from: $LOAD_PATH"
+    mim run mmdet tools/train.py "${TRAIN_CONFIG}" --work-dir /workspace/runs/train --cfg-options "load_from=${LOAD_PATH}"
+  else
+    mim run mmdet tools/train.py "${TRAIN_CONFIG}" --work-dir /workspace/runs/train
+  fi
 else
   python /workspace/inference.py
 fi

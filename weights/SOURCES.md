@@ -15,7 +15,7 @@ huggingface-cli download Qwen/Qwen3-VL-2B-Instruct --local-dir weights/hf/Qwen/Q
 | --- | --- | --- |
 | `detectron2/` | 3 | [`detectron2/SOURCES.txt`](detectron2/SOURCES.txt) |
 | `dfine/` | 1 | [`dfine/SOURCES.txt`](dfine/SOURCES.txt) |
-| `hf/` | 28 | [`hf/SOURCES.txt`](hf/SOURCES.txt) |
+| `hf/` | 29 | [`hf/SOURCES.txt`](hf/SOURCES.txt) |
 | `layoutparser/` | 2 | [`layoutparser/SOURCES.txt`](layoutparser/SOURCES.txt) |
 | `mm_grounding_dino/` | 1 | [`mm_grounding_dino/SOURCES.txt`](mm_grounding_dino/SOURCES.txt) |
 | `mmaction2/` | 2 | [`mmaction2/SOURCES.txt`](mmaction2/SOURCES.txt) |

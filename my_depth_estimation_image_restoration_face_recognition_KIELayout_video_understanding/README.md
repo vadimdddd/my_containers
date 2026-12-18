@@ -111,7 +111,7 @@ docker run ... -v /path/to/weights:/workspace/weights -e DEPTH_SIZE=small depth-
 
 Лицензия: Apache 2.0 только у `DA3-SMALL`, `DA3-BASE`, `DA3METRIC-LARGE` и `DA3MONO-LARGE`. Веса Large, Giant, Nested и сборки 1.1 этих крупных моделей имеют CC BY-NC 4.0, контейнер их не принимает.
 
-`DA3-SMALL` и `DA3-BASE` считают относительную глубину и позу камеры. `MODE=multiview` подаёт все кадры папки как один набор видов. `DA3MONO-LARGE` заточен под относительную глубину одного кадра и небо. `DA3METRIC-LARGE` даёт каноническую метрическую глубину. Метры: `depth * (focal / 300)`. Focal берётся из `FOCAL` или из предсказанных intrinsics, файл `*_meters.npy`.
+`DA3-SMALL` и `DA3-BASE` считают относительную глубину и позу камеры. `MODE=multiview` подаёт все кадры папки как один набор видов. `DA3MONO-LARGE` заточен под относительную глубину одного кадра и небо. `DA3METRIC-LARGE` даёт каноническую метрическую глубину. Метры: `depth * (focal / 300)`. Focal берётся из `FOCAL` или из предсказанных intrinsics, файл `*_meters.npy`. Код контейнера закреплён на коммите `3d835ec1a5802d64a8b8b15f817a1ab54809bfe4` репозитория Depth-Anything-3.
 
 ```bash
 docker build -f da3_docker -t da3 .

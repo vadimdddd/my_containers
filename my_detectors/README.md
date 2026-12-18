@@ -477,7 +477,7 @@ docker run -it --rm --gpus all --shm-size=16g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/work_dirs:/workspace/work_dirs \
     -v $(pwd)/logs:/workspace/logs \
-    -e CONFIG=configs/pointpillars/pointpillars_hv_secfpn_8xb6-160e_kitti-3d-3class.py \
+    -e CONFIG=configs/pointpillars/hv_pointpillars_secfpn_6x8_160e_kitti-3d-3class.py \
     -e GPUS=1 \
     -e RUN_NAME=mmdet3d-kitti \
     mmdet3d
@@ -486,7 +486,7 @@ docker run -it --rm --gpus all --shm-size=16g \
 ### Переменные окружения
 | Переменная | Обязательна | Дефолт | Описание |
 | --- | --- | --- | --- |
-| CONFIG | нет | configs/pointpillars/pointpillars_hv_secfpn_8xb6-160e_kitti-3d-3class.py | Конфиг MMDetection3D |
+| CONFIG | нет | configs/pointpillars/hv_pointpillars_secfpn_6x8_160e_kitti-3d-3class.py | Конфиг MMDetection3D |
 | GPUS | нет | 1 | Число GPU (для dist_train) |
 | RUN_NAME | нет | mmdet3d | Имя запуска |
 | DATASETS_DIR | нет | /workspace/datasets | Корень с KITTI |

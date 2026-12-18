@@ -18,7 +18,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
-RUN git clone --depth 1 https://github.com/ByteDance-Seed/Depth-Anything-3.git /opt/da3 \
+RUN git clone --filter=blob:none https://github.com/ByteDance-Seed/Depth-Anything-3.git /opt/da3 \
+    && cd /opt/da3 \
+    && git fetch --depth 1 origin 3d835ec1a5802d64a8b8b15f817a1ab54809bfe4 \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir "numpy<2" \
     && pip install --no-cache-dir -e /opt/da3 \
     && pip install --no-cache-dir "numpy<2" opencv-python-headless

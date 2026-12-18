@@ -1,13 +1,13 @@
 # =============================================================================
 # paddleocr_docker.dockerfile
-# PaddleOCR (Apache 2.0) — детекция + распознавание текста.
+# PaddleOCR (Apache 2.0) вЂ” РґРµС‚РµРєС†РёСЏ + СЂР°СЃРїРѕР·РЅР°РІР°РЅРёРµ С‚РµРєСЃС‚Р°.
 #
-# НАЗНАЧЕНИЕ:
-#   - Традиционный OCR-пайплайн: DB-детектор + CRNN/SVTR-распознаватель.
-#   - Мультиязычность (80+ языков).
-#   - Экспорт в ONNX/TensorRT.
+# РќРђР—РќРђР§Р•РќРР•:
+#   - РўСЂР°РґРёС†РёРѕРЅРЅС‹Р№ OCR-РїР°Р№РїР»Р°Р№РЅ: DB-РґРµС‚РµРєС‚РѕСЂ + CRNN/SVTR-СЂР°СЃРїРѕР·РЅР°РІР°С‚РµР»СЊ.
+#   - РњСѓР»СЊС‚РёСЏР·С‹С‡РЅРѕСЃС‚СЊ (80+ СЏР·С‹РєРѕРІ).
+#   - Р­РєСЃРїРѕСЂС‚ РІ ONNX/TensorRT.
 #
-# ЛИЦЕНЗИЯ:
+# Р›РР¦Р•РќР—РРЇ:
 #   Apache 2.0.
 # =============================================================================
 
@@ -19,10 +19,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
-# Установка PaddleOCR
-RUN pip install --no-cache-dir paddleocr
+# РЈСЃС‚Р°РЅРѕРІРєР° PaddleOCR
+RUN pip install --no-cache-dir paddleocr \
+    && git clone -b release/2.7 --depth 1 https://github.com/PaddlePaddle/PaddleOCR.git /workspace/PaddleOCR
 
-# Дополнительные зависимости
+# Р”РѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹Рµ Р·Р°РІРёСЃРёРјРѕСЃС‚Рё
 RUN pip install --no-cache-dir \
     opencv-python-headless \
     matplotlib seaborn pandas scipy \
@@ -31,15 +32,15 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots
 
 # =============================================================================
-# СТАДИЯ 0: КОНВЕРТАЦИЯ ДАТАСЕТА
-#   LabelMe JSON > формат PaddleOCR (det + rec)
+# РЎРўРђР”РРЇ 0: РљРћРќР’Р•Р РўРђР¦РРЇ Р”РђРўРђРЎР•РўРђ
+#   LabelMe JSON > С„РѕСЂРјР°С‚ PaddleOCR (det + rec)
 # =============================================================================
 COPY <<'PYTHON' /workspace/00_convert.py
 """
-LabelMe JSON > формат PaddleOCR.
+LabelMe JSON > С„РѕСЂРјР°С‚ PaddleOCR.
 
-Для детекции: images + txt-файлы с координатами.
-Для распознавания: crop-изображения + текстовые метки.
+Р”Р»СЏ РґРµС‚РµРєС†РёРё: images + txt-С„Р°Р№Р»С‹ СЃ РєРѕРѕСЂРґРёРЅР°С‚Р°РјРё.
+Р”Р»СЏ СЂР°СЃРїРѕР·РЅР°РІР°РЅРёСЏ: crop-РёР·РѕР±СЂР°Р¶РµРЅРёСЏ + С‚РµРєСЃС‚РѕРІС‹Рµ РјРµС‚РєРё.
 """
 import os, sys, glob, json, shutil
 import cv2
@@ -56,7 +57,7 @@ def main():
     os.makedirs(os.path.join(det_dir, "annotations"), exist_ok=True)
     os.makedirs(os.path.join(rec_dir, "images"), exist_ok=True)
 
-    # Находим все JSON
+    # РќР°С…РѕРґРёРј РІСЃРµ JSON
     json_files = []
     for dp, dn, fn in os.walk(DATASETS_DIR):
         if any(f.endswith('.json') for f in fn):
@@ -65,7 +66,7 @@ def main():
     with open("/workspace/logs/00_convert.log", "a") as log:
         log.write(f"Found {len(json_files)} JSON files\n")
 
-    # Детекция: images + txt с bbox
+    # Р”РµС‚РµРєС†РёСЏ: images + txt СЃ bbox
     for fname in json_files:
         base = os.path.splitext(os.path.basename(fname))[0]
         src_dir = os.path.dirname(fname)
@@ -91,21 +92,21 @@ def main():
             x_max = max(0, min(x_max, w))
             y_min = max(0, min(y_min, h))
             y_max = max(0, min(y_max, h))
-            # Формат PaddleOCR det: x1,y1,x2,y2,x3,y3,x4,y4,text
+            # Р¤РѕСЂРјР°С‚ PaddleOCR det: x1,y1,x2,y2,x3,y3,x4,y4,text
             txt_lines.append(f"{x_min},{y_min},{x_max},{y_min},{x_max},{y_max},{x_min},{y_max},{shape['label']}")
 
         with open(os.path.join(det_dir, "annotations", base + '.txt'), 'w') as f:
             f.write("\n".join(txt_lines))
 
     print(f"[OK] Detection data: {det_dir}")
-    print(f"Для распознавания: используйте crop-изображения из annotations")
+    print(f"Р”Р»СЏ СЂР°СЃРїРѕР·РЅР°РІР°РЅРёСЏ: РёСЃРїРѕР»СЊР·СѓР№С‚Рµ crop-РёР·РѕР±СЂР°Р¶РµРЅРёСЏ РёР· annotations")
 
 if __name__ == '__main__':
     main()
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 1: ТРЕНИРОВКА (детекция или распознавание)
+# РЎРўРђР”РРЇ 1: РўР Р•РќРР РћР’РљРђ (РґРµС‚РµРєС†РёСЏ РёР»Рё СЂР°СЃРїРѕР·РЅР°РІР°РЅРёРµ)
 # =============================================================================
 COPY <<'SHELL' /workspace/01_train.sh
 #!/bin/bash
@@ -117,12 +118,41 @@ echo "Timestamp: $(date)"
 echo "Task: ${TASK:-det}"
 echo "---"
 
+cd /workspace/PaddleOCR
 if [ "${TASK:-det}" = "det" ]; then
-    python tools/train.py -c configs/det/${CONFIG:-det_r50_db_v2.yml} \
-        -o Global.save_model_dir=/workspace/runs/paddle_det
+    PRETRAIN="${LOAD_FROM:-}"
+    if [ "$PRETRAIN" != "none" ]; then
+        if [ -z "$PRETRAIN" ] && [ -f /workspace/weights/paddleocr/train/det_r50_vd_db_v2.0_train/best_accuracy.pdparams ]; then
+            PRETRAIN=/workspace/weights/paddleocr/train/det_r50_vd_db_v2.0_train/best_accuracy
+        fi
+    else
+        PRETRAIN=""
+    fi
+    if [ -n "$PRETRAIN" ]; then
+        echo "pretrained_model: $PRETRAIN"
+        python tools/train.py -c configs/det/${CONFIG:-det_r50_vd_db.yml} \
+            -o Global.save_model_dir=/workspace/runs/paddle_det Global.pretrained_model=${PRETRAIN}
+    else
+        python tools/train.py -c configs/det/${CONFIG:-det_r50_vd_db.yml} \
+            -o Global.save_model_dir=/workspace/runs/paddle_det
+    fi
 else
-    python tools/train.py -c configs/rec/${CONFIG:-rec_crnn.yml} \
-        -o Global.save_model_dir=/workspace/runs/paddle_rec
+    PRETRAIN="${LOAD_FROM:-}"
+    if [ "$PRETRAIN" != "none" ]; then
+        if [ -z "$PRETRAIN" ] && [ -f /workspace/weights/paddleocr/train/ch_ppocr_server_v2.0_rec_train/best_accuracy.pdparams ]; then
+            PRETRAIN=/workspace/weights/paddleocr/train/ch_ppocr_server_v2.0_rec_train/best_accuracy
+        fi
+    else
+        PRETRAIN=""
+    fi
+    if [ -n "$PRETRAIN" ]; then
+        echo "pretrained_model: $PRETRAIN"
+        python tools/train.py -c configs/rec/${CONFIG:-ch_ppocr_v2.0/rec_chinese_common_train_v2.0.yml} \
+            -o Global.save_model_dir=/workspace/runs/paddle_rec Global.pretrained_model=${PRETRAIN}
+    else
+        python tools/train.py -c configs/rec/${CONFIG:-ch_ppocr_v2.0/rec_chinese_common_train_v2.0.yml} \
+            -o Global.save_model_dir=/workspace/runs/paddle_rec
+    fi
 fi
 } 2>&1 | tee $LOG_FILE
 SHELL

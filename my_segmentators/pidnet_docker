@@ -1,24 +1,12 @@
 # =============================================================================
-# pidnet_docker.dockerfile
-# PIDNet (Apache 2.0, MMSegmentation) Ч real-time semantic segmentation.
-#
-# ј–’»“≈ “”–ј:
-#   “ри ветки: P (detail), I (context), D (boundary).
-#   P+I Ч основной выход, D Ч boundary refinement.
-#   PIDNet-S: 78.6 mIoU @ 93.2 FPS (Cityscapes) [citation:1]
-#   PIDNet-M: 79.8 mIoU @ 42.2 FPS [citation:1]
-#   PIDNet-L: 80.6 mIoU @ 31.1 FPS [citation:1]
-#
-# ѕќ„≈ћ” PIDNet:
-#   Ћучшее соотношение точность/скорость среди real-time сегментаторов.
-#   ≈сть готовый конфиг в MMSegmentation: configs/pidnet/ [citation:11]
-#   ¬еса: pidnet-s_imagenet1k, pidnet-l_imagenet1k [citation:2][citation:11]
-#
-# —ќ¬ћ≈—“»ћќ—“№ ¬≈–—»…:
-#   MMSegmentation v0.30.0 + mmcv-full 1.7.0 + torch 1.10.0 + cu113.
+# pidnet_docker
+# PIDNet on MMSegmentation v1.2.2. Apache 2.0.
+# Stack: PyTorch 2.1.0, CUDA 12.1, mmcv 2.1.0, mmengine.
+# MMSegmentation 1.2.2 has no tools/deployment/pytorch2onnx.py.
+# ONNX export goes through MMDeploy v1.3.1.
 # =============================================================================
 
-FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
+FROM pytorch/pytorch:2.1.0-cuda12.1-cudnn8-devel
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git wget libgl1 libglib2.0-0 libsm6 libxext6 libxrender-dev \
@@ -27,21 +15,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
-RUN pip install --no-cache-dir \
-    torchvision==0.11.0 torchaudio==0.10.0 \
-    --index-url https://download.pytorch.org/whl/cu113
+RUN pip install --no-cache-dir openmim \
+    && mim install "mmengine>=0.7.0,<1.0.0" \
+    && mim install "mmcv==2.1.0"
 
-RUN pip install --no-cache-dir \
-    mmcv-full==1.7.0 \
-    -f https://download.openmmlab.com/mmcv/dist/cu113/torch1.10.0/index.html
-
-RUN git clone -b 'v0.30.0' https://github.com/open-mmlab/mmsegmentation.git . \
+RUN git clone -b v1.2.2 --depth 1 https://github.com/open-mmlab/mmsegmentation.git . \
     && pip install --no-cache-dir -v -e .
 
-RUN pip install --no-cache-dir mmdet==2.27.0
-
 RUN pip install --no-cache-dir pybind11 onnxruntime onnx onnxsim \
-    && git clone -b 'v0.12.0' https://github.com/open-mmlab/mmdeploy.git /workspace/mmdeploy \
+    && git clone -b v1.3.1 --depth 1 https://github.com/open-mmlab/mmdeploy.git /workspace/mmdeploy \
     && cd /workspace/mmdeploy && pip install --no-cache-dir -v -e .
 
 RUN pip install --no-cache-dir \
@@ -51,22 +33,265 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots \
     /workspace/mmsegmentation/data /workspace/work_dirs
 
-#  онвертаци€ Ч та же, что у DeepLabV3+ (LabelMe > PNG masks)
+RUN rm -rf /workspace/mmsegmentation && ln -s /workspace /workspace/mmsegmentation
+
 COPY <<'PYTHON' /workspace/00_convert.py
-# ... (идентично deeplabv3plus_docker.dockerfile)
+"""LabelMe JSON > PNG masks –і–ї—П MMSegmentation."""
+import os, sys, glob, json, shutil
+import cv2
+import numpy as np
+from sklearn.model_selection import train_test_split
+
+DATASETS_DIR = os.environ.get("DATASETS_DIR", "/workspace/datasets")
+OUT_DIR = os.environ.get("MMSEG_DATA_DIR", "/workspace/mmsegmentation/data/nlmk_seg")
+OBJ_NAMES_FILE = os.environ.get("OBJ_NAMES_FILE", "obj.names")
+SPLIT_SIZE = float(os.environ.get("SPLIT_SIZE", "0.05"))
+RANDOM_STATE = int(os.environ.get("RANDOM_STATE", "42"))
+
+def make_masks(json_files, label_list, img_dir, ann_dir):
+    os.makedirs(img_dir, exist_ok=True)
+    os.makedirs(ann_dir, exist_ok=True)
+    for fname in json_files:
+        base = os.path.splitext(os.path.basename(fname))[0]
+        src_dir = os.path.dirname(fname)
+        jpeg_in = os.path.join(src_dir, base + '.jpg')
+        jpeg_out = os.path.join(img_dir, base + '.jpg')
+        if os.path.exists(jpeg_in):
+            shutil.copy2(jpeg_in, jpeg_out)
+        img = cv2.imread(jpeg_out)
+        if img is None:
+            continue
+        h, w = img.shape[:2]
+        mask = np.zeros((h, w), dtype=np.uint8)
+        with open(fname, encoding='utf-8') as f:
+            data = json.load(f)
+        for shape in data.get('shapes', []):
+            label = shape['label']
+            if label not in label_list:
+                continue
+            cls_id = label_list.index(label) + 1
+            pts = np.array(shape['points']).astype(np.int32)
+            cv2.fillPoly(mask, [pts], cls_id)
+        cv2.imwrite(os.path.join(ann_dir, base + '.png'), mask)
+    print(f"[OK] {len(json_files)} images > {img_dir}")
+
+def find_subfolders(root):
+    trainval, test = [], []
+    for dp, dn, fn in os.walk(root):
+        if not any(f.endswith('.json') for f in fn):
+            continue
+        d = os.path.basename(dp).lower()
+        if 'test' in d:
+            test.append(dp)
+        else:
+            trainval.append(dp)
+    return sorted(trainval), sorted(test)
+
+def main():
+    paths_trainval, paths_test = find_subfolders(DATASETS_DIR)
+    obj_path = os.path.join(DATASETS_DIR, OBJ_NAMES_FILE)
+    if not os.path.exists(obj_path) and paths_trainval:
+        obj_path = os.path.join(paths_trainval[0], OBJ_NAMES_FILE)
+    with open(obj_path) as f:
+        LABEL_LIST = [l.strip() for l in f if l.strip()]
+    print(f"Classes: {LABEL_LIST}")
+
+    trainval_json = []
+    for p in paths_trainval:
+        trainval_json.extend(sorted(glob.glob(os.path.join(p, '*.json'))))
+    test_json = []
+    for p in paths_test:
+        test_json.extend(sorted(glob.glob(os.path.join(p, '*.json'))))
+
+    train_ids, val_ids = train_test_split(trainval_json, test_size=SPLIT_SIZE,
+                                           random_state=RANDOM_STATE)
+    make_masks(train_ids, LABEL_LIST,
+               os.path.join(OUT_DIR, 'img_dir', 'train'),
+               os.path.join(OUT_DIR, 'ann_dir', 'train'))
+    make_masks(val_ids, LABEL_LIST,
+               os.path.join(OUT_DIR, 'img_dir', 'val'),
+               os.path.join(OUT_DIR, 'ann_dir', 'val'))
+    make_masks(test_json, LABEL_LIST,
+               os.path.join(OUT_DIR, 'img_dir', 'test'),
+               os.path.join(OUT_DIR, 'ann_dir', 'test'))
+    print(f"Train: {len(train_ids)}, Val: {len(val_ids)}, Test: {len(test_json)}")
+
+if __name__ == '__main__':
+    main()
 PYTHON
 
-# “ренировка Ч PIDNet-S по умолчанию
 COPY <<'SHELL' /workspace/01_train.sh
 #!/bin/bash
 set -e
+LOG_FILE=${LOG_FILE:-/workspace/logs/01_train.log}
+{
+echo "=== PIDNet Training ==="
+echo "Timestamp: $(date)"
+pick_load_from() {
+  local default_file="$1"
+  if [ "${LOAD_FROM:-}" = "none" ]; then
+    return 0
+  fi
+  if [ -n "${LOAD_FROM:-}" ]; then
+    printf '%s' "$LOAD_FROM"
+    return 0
+  fi
+  if [ -f "$default_file" ]; then
+    printf '%s' "$default_file"
+  fi
+}
+CONFIG_TO_USE=${CONFIG:-configs/pidnet/pidnet-s_2xb6-120k_1024x1024-cityscapes.py}
+LOAD_PATH=$(pick_load_from /workspace/weights/mmseg/pidnet-s_2xb6-120k_1024x1024-cityscapes_20230302_191700-bb8e3bcc.pth)
+CFG_ARGS=()
+if [ -n "$LOAD_PATH" ]; then
+    echo "load_from: $LOAD_PATH"
+    CFG_ARGS=(--cfg-options "load_from=${LOAD_PATH}")
+else
+    echo "load_from: none"
+fi
+echo "Config: $CONFIG_TO_USE"
 cd /workspace/mmsegmentation
-python tools/train.py ${CONFIG:-configs/pidnet/pidnet-s_2xb6-120k_1024x1024-cityscapes.py} \
-    --work-dir /workspace/work_dirs/${RUN_NAME:-pidnet-s}
+python tools/train.py ${CONFIG_TO_USE} --work-dir /workspace/work_dirs/${RUN_NAME:-pidnet-s} "${CFG_ARGS[@]}"
+} 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/01_train.sh
 
-# ќстальные скрипты (02_test_pth.sh, 03_export_onnx.sh, 04_test_onnx.py, pipeline.sh)
-# идентичны DeepLabV3+.
+COPY <<'SHELL' /workspace/02_test_pth.sh
+#!/bin/bash
+set -e
+LOG_FILE=${LOG_FILE:-/workspace/logs/02_test_pth.log}
+{
+echo "=== PIDNet Test (PTH) ==="
+cd /workspace/mmsegmentation
+python tools/test.py ${CONFIG:-configs/pidnet/pidnet-s_2xb6-120k_1024x1024-cityscapes.py} ${TRAINED_WEIGHTS}
+} 2>&1 | tee $LOG_FILE
+SHELL
+RUN chmod +x /workspace/02_test_pth.sh
+
+COPY <<'SHELL' /workspace/03_export_onnx.sh
+#!/bin/bash
+set -e
+LOG_FILE=${LOG_FILE:-/workspace/logs/03_export.log}
+{
+echo "=== PIDNet ONNX Export ==="
+CONFIG_TO_USE=${CONFIG:-configs/pidnet/pidnet-s_2xb6-120k_1024x1024-cityscapes.py}
+ONNX_PATH=${ONNX_PATH:-/workspace/runs/onnx/model.onnx}
+mkdir -p "$(dirname "$ONNX_PATH")" /workspace/runs/mmdeploy
+IMG=${EXPORT_IMAGE:-}
+if [ -z "$IMG" ]; then
+    IMG=$(find /workspace/mmsegmentation/data/nlmk_seg/img_dir/test -name '*.jpg' | head -n 1)
+fi
+if [ -z "$IMG" ]; then
+    echo "No export image. Set EXPORT_IMAGE or put a jpg in the test split." >&2
+    exit 1
+fi
+python /workspace/mmdeploy/tools/deploy.py \
+    /workspace/mmdeploy/configs/mmseg/segmentation_onnxruntime_dynamic.py \
+    "$CONFIG_TO_USE" "$TRAINED_WEIGHTS" "$IMG" \
+    --work-dir /workspace/runs/mmdeploy \
+    --device cpu \
+    --dump-info
+cp /workspace/runs/mmdeploy/end2end.onnx "$ONNX_PATH"
+echo "ONNX: $ONNX_PATH  shape hint 1024 1024"
+} 2>&1 | tee $LOG_FILE
+SHELL
+RUN chmod +x /workspace/03_export_onnx.sh
+
+COPY <<'PYTHON' /workspace/04_test_onnx.py
+"""ONNX evaluation for semantic segmentation."""
+import argparse, os, time, pickle
+import cv2
+import numpy as np
+import onnxruntime as ort
+from pathlib import Path
+
+def preprocess(img, imgsz=(512, 1024)):
+    img = cv2.resize(img, imgsz)
+    img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB).astype(np.float32)
+    mean = np.array([123.675, 116.28, 103.53], dtype=np.float32)
+    std = np.array([58.395, 57.12, 57.375], dtype=np.float32)
+    img = (img - mean) / std
+    return np.expand_dims(img.transpose(2, 0, 1), axis=0)
+
+def compute_miou(preds, gts, num_classes):
+    ious = []
+    for c in range(1, num_classes + 1):
+        pred_c = (preds == c)
+        gt_c = (gts == c)
+        inter = (pred_c & gt_c).sum()
+        union = (pred_c | gt_c).sum()
+        if union > 0:
+            ious.append(inter / union)
+    return np.mean(ious) if ious else 0.0
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--onnx", default=os.environ.get("ONNX_PATH"))
+    p.add_argument("--images", default="/workspace/mmsegmentation/data/nlmk_seg/img_dir/test")
+    p.add_argument("--masks", default="/workspace/mmsegmentation/data/nlmk_seg/ann_dir/test")
+    p.add_argument("--log", default="/workspace/logs/04_test_onnx.log")
+    args = p.parse_args()
+
+    with open(args.log, "a") as f:
+        f.write(f"=== PIDNet Test (ONNX) ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+
+    session = ort.InferenceSession(args.onnx, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+    input_name = session.get_inputs()[0].name
+
+    ious, latencies = [], []
+    for img_path in sorted(Path(args.images).glob("*.jpg")):
+        mask_path = Path(args.masks) / (img_path.stem + ".png")
+        if not mask_path.exists():
+            continue
+        img = cv2.imread(str(img_path))
+        gt = cv2.imread(str(mask_path), cv2.IMREAD_GRAYSCALE)
+        if img is None or gt is None:
+            continue
+        inp = preprocess(img)
+        t0 = time.perf_counter()
+        outputs = session.run(None, {input_name: inp})
+        t1 = time.perf_counter()
+        latencies.append((t1 - t0) * 1000)
+        pred = np.argmax(outputs[0][0], axis=0)
+        pred = cv2.resize(pred.astype(np.uint8), (gt.shape[1], gt.shape[0]),
+                          interpolation=cv2.INTER_NEAREST)
+        ious.append(compute_miou(pred, gt, int(os.environ.get("NUM_CLASSES", "3"))))
+
+    miou = np.mean(ious) if ious else 0.0
+    with open(args.log, "a") as f:
+        f.write(f"mIoU: {miou:.4f}\n")
+        f.write(f"Avg latency: {sum(latencies)/len(latencies):.2f} ms\n")
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+COPY <<'SHELL' /workspace/pipeline.sh
+#!/bin/bash
+set -e
+MASTER_LOG=/workspace/logs/00_pipeline.log
+mkdir -p /workspace/logs /workspace/logs/plots
+log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [PIPELINE] $1" | tee -a $MASTER_LOG; }
+trap 'log "FAILED at step ${CURRENT_STEP} (exit=$?)"; exit 1' ERR
+
+log "PIDNet Pipeline START"
+CURRENT_STEP="0/6 CONVERT"; log "STEP 0/6: Converting LabelMe > masks"
+python /workspace/00_convert.py 2>&1 | tee -a /workspace/logs/00_convert.log
+
+CURRENT_STEP="1/6 TRAIN"; log "STEP 1/6: Training"
+bash /workspace/01_train.sh
+
+CURRENT_STEP="2/6 TEST PTH"; log "STEP 2/6: Testing .pth"
+bash /workspace/02_test_pth.sh
+
+CURRENT_STEP="3/6 EXPORT"; log "STEP 3/6: Exporting ONNX"
+bash /workspace/03_export_onnx.sh
+
+CURRENT_STEP="4/6 TEST ONNX"; log "STEP 4/6: Testing .onnx"
+python /workspace/04_test_onnx.py
+
+log "Pipeline COMPLETE"
+SHELL
+RUN chmod +x /workspace/pipeline.sh
 
 ENTRYPOINT ["/workspace/pipeline.sh"]

@@ -1,19 +1,19 @@
 # =============================================================================
 # deeplabv3plus_docker.dockerfile
-# DeepLabV3+ (Apache 2.0, MMSegmentation v0.30.0) — semantic segmentation.
+# DeepLabV3+ (Apache 2.0, MMSegmentation v0.30.0) вЂ” semantic segmentation.
 #
-# АРХИТЕКТУРА:
-#   Encoder: ResNet-101 с dilated convolutions + ASPP (Atrous Spatial Pyramid Pooling)
-#   Decoder: низкоуровневые признаки + билинейный upsampling > точные границы
+# РђР РҐРРўР•РљРўРЈР Рђ:
+#   Encoder: ResNet-101 СЃ dilated convolutions + ASPP (Atrous Spatial Pyramid Pooling)
+#   Decoder: РЅРёР·РєРѕСѓСЂРѕРІРЅРµРІС‹Рµ РїСЂРёР·РЅР°РєРё + Р±РёР»РёРЅРµР№РЅС‹Р№ upsampling > С‚РѕС‡РЅС‹Рµ РіСЂР°РЅРёС†С‹
 #
-# ПОЧЕМУ DeepLabV3+:
-#   - Классика semantic segmentation, проверена на PASCAL VOC (89.0%) и Cityscapes (82.1%) [citation:12]
-#   - Хорошо работает на объектах с чёткими границами
-#   - Готовая реализация в MMSegmentation с весами
+# РџРћР§Р•РњРЈ DeepLabV3+:
+#   - РљР»Р°СЃСЃРёРєР° semantic segmentation, РїСЂРѕРІРµСЂРµРЅР° РЅР° PASCAL VOC (89.0%) Рё Cityscapes (82.1%) [citation:12]
+#   - РҐРѕСЂРѕС€Рѕ СЂР°Р±РѕС‚Р°РµС‚ РЅР° РѕР±СЉРµРєС‚Р°С… СЃ С‡С‘С‚РєРёРјРё РіСЂР°РЅРёС†Р°РјРё
+#   - Р“РѕС‚РѕРІР°СЏ СЂРµР°Р»РёР·Р°С†РёСЏ РІ MMSegmentation СЃ РІРµСЃР°РјРё
 #
-# СОВМЕСТИМОСТЬ ВЕРСИЙ:
+# РЎРћР’РњР•РЎРўРРњРћРЎРўР¬ Р’Р•Р РЎРР™:
 #   MMSegmentation v0.30.0 + mmcv-full 1.7.0 + torch 1.10.0 + cu113.
-#   Для Mask2Former нужен mmdet — он тоже будет установлен.
+#   Р”Р»СЏ Mask2Former РЅСѓР¶РµРЅ mmdet вЂ” РѕРЅ С‚РѕР¶Рµ Р±СѓРґРµС‚ СѓСЃС‚Р°РЅРѕРІР»РµРЅ.
 # =============================================================================
 
 FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
@@ -33,11 +33,11 @@ RUN pip install --no-cache-dir \
     mmcv-full==1.7.0 \
     -f https://download.openmmlab.com/mmcv/dist/cu113/torch1.10.0/index.html
 
-# MMSegmentation + MMSeg (для конвертации VOC > COCO)
+# MMSegmentation + MMSeg (РґР»СЏ РєРѕРЅРІРµСЂС‚Р°С†РёРё VOC > COCO)
 RUN git clone -b 'v0.30.0' https://github.com/open-mmlab/mmsegmentation.git . \
     && pip install --no-cache-dir -v -e .
 
-# MMDetection — нужен для Mask2Former и для экспорта в ONNX
+# MMDetection вЂ” РЅСѓР¶РµРЅ РґР»СЏ Mask2Former Рё РґР»СЏ СЌРєСЃРїРѕСЂС‚Р° РІ ONNX
 RUN pip install --no-cache-dir mmdet==2.27.0
 
 RUN pip install --no-cache-dir pybind11 onnxruntime onnx onnxsim \
@@ -53,16 +53,18 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots \
     /workspace/mmsegmentation/data /workspace/work_dirs
 
+RUN rm -rf /workspace/mmsegmentation && ln -s /workspace /workspace/mmsegmentation
+
 # =============================================================================
-# СТАДИЯ 0/6: КОНВЕРТАЦИЯ ДАТАСЕТА
-#   LabelMe JSON > Pascal VOC > MMSeg (PNG-маски)
+# РЎРўРђР”РРЇ 0/6: РљРћРќР’Р•Р РўРђР¦РРЇ Р”РђРўРђРЎР•РўРђ
+#   LabelMe JSON > Pascal VOC > MMSeg (PNG-РјР°СЃРєРё)
 #
-# ОСОБЕННОСТЬ СЕГМЕНТАЦИИ:
-#   MMSegmentation работает с PNG-масками, где каждый пиксель = class_id.
-#   Нужно конвертировать LabelMe полигоны в маски.
+# РћРЎРћР‘Р•РќРќРћРЎРўР¬ РЎР•Р“РњР•РќРўРђР¦РР:
+#   MMSegmentation СЂР°Р±РѕС‚Р°РµС‚ СЃ PNG-РјР°СЃРєР°РјРё, РіРґРµ РєР°Р¶РґС‹Р№ РїРёРєСЃРµР»СЊ = class_id.
+#   РќСѓР¶РЅРѕ РєРѕРЅРІРµСЂС‚РёСЂРѕРІР°С‚СЊ LabelMe РїРѕР»РёРіРѕРЅС‹ РІ РјР°СЃРєРё.
 # =============================================================================
 COPY <<'PYTHON' /workspace/00_convert.py
-"""LabelMe JSON > PNG masks для MMSegmentation."""
+"""LabelMe JSON > PNG masks РґР»СЏ MMSegmentation."""
 import os, sys, glob, json, shutil
 import cv2
 import numpy as np
@@ -148,7 +150,7 @@ if __name__ == '__main__':
 PYTHON
 
 # =============================================================================
-# СТАДИИ 1-6: TRAIN > TEST > EXPORT > PLOTS
+# РЎРўРђР”РР 1-6: TRAIN > TEST > EXPORT > PLOTS
 # =============================================================================
 COPY <<'SHELL' /workspace/01_train.sh
 #!/bin/bash
@@ -157,9 +159,31 @@ LOG_FILE=${LOG_FILE:-/workspace/logs/01_train.log}
 {
 echo "=== DeepLabV3+ Training ==="
 echo "Timestamp: $(date)"
+pick_load_from() {
+  local default_file="$1"
+  if [ "${LOAD_FROM:-}" = "none" ]; then
+    return 0
+  fi
+  if [ -n "${LOAD_FROM:-}" ]; then
+    printf '%s' "$LOAD_FROM"
+    return 0
+  fi
+  if [ -f "$default_file" ]; then
+    printf '%s' "$default_file"
+  fi
+}
+CONFIG_TO_USE=${CONFIG:-configs/deeplabv3plus/deeplabv3plus_r101-d8_512x512_40k_voc12aug.py}
+LOAD_PATH=$(pick_load_from /workspace/weights/mmseg/deeplabv3plus_r101-d8_512x512_40k_voc12aug_20200613_205333-faf03387.pth)
+CFG_ARGS=()
+if [ -n "$LOAD_PATH" ]; then
+    echo "load_from: $LOAD_PATH"
+    CFG_ARGS=(--cfg-options "load_from=${LOAD_PATH}")
+else
+    echo "load_from: none"
+fi
+echo "Config: $CONFIG_TO_USE"
 cd /workspace/mmsegmentation
-python tools/train.py ${CONFIG:-configs/deeplabv3plus/deeplabv3plus_r101-d8_512x512_40k_voc12aug.py} \
-    --work-dir /workspace/work_dirs/${RUN_NAME:-deeplabv3plus}
+python tools/train.py ${CONFIG_TO_USE} --work-dir /workspace/work_dirs/${RUN_NAME:-deeplabv3plus} "${CFG_ARGS[@]}"
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/01_train.sh
