@@ -1,0 +1,6 @@
+# Источники весов: yolov9
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+yolov9/yolov9-c.pt	https://github.com/WongKinYiu/yolov9/releases/download/v0.1/yolov9-c.pt
+yolov9/yolov9-m.pt	https://github.com/WongKinYiu/yolov9/releases/download/v0.1/yolov9-m.pt

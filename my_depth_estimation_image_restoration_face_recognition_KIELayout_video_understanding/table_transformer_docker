@@ -21,6 +21,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
+ENV HF_HOME=/workspace/weights/hf
+
 RUN pip install --no-cache-dir \
     torch==2.6.0 torchvision==0.21.0 \
     --index-url https://download.pytorch.org/whl/cu126
@@ -45,6 +47,13 @@ import torch
 from PIL import Image
 from transformers import AutoImageProcessor, TableTransformerForObjectDetection
 
+def resolve_model(model_id):
+    local = os.path.join("/workspace/weights/hf", model_id)
+    if os.path.isfile(os.path.join(local, "config.json")) or os.path.isfile(os.path.join(local, "model_index.json")):
+        return local
+    return model_id
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--input", required=True)
@@ -59,18 +68,18 @@ def main():
 
     # Detection model
     det_processor = AutoImageProcessor.from_pretrained(
-        "microsoft/table-transformer-detection", revision="no_timm"
+        resolve_model("microsoft/table-transformer-detection"), revision="no_timm"
     )
     det_model = TableTransformerForObjectDetection.from_pretrained(
-        "microsoft/table-transformer-detection", revision="no_timm"
+        resolve_model("microsoft/table-transformer-detection"), revision="no_timm"
     ).cuda().eval()
 
     # Structure model
     str_processor = AutoImageProcessor.from_pretrained(
-        "microsoft/table-transformer-structure-recognition", revision="no_timm"
+        resolve_model("microsoft/table-transformer-structure-recognition"), revision="no_timm"
     )
     str_model = TableTransformerForObjectDetection.from_pretrained(
-        "microsoft/table-transformer-structure-recognition", revision="no_timm"
+        resolve_model("microsoft/table-transformer-structure-recognition"), revision="no_timm"
     ).cuda().eval()
 
     if os.path.isdir(args.input):

@@ -1,0 +1,170 @@
+# =============================================================================
+# da3_docker
+# Depth Anything 3 (ByteDance Seed). Apache 2.0 checkpoints only:
+#   depth-anything/DA3-SMALL, DA3-BASE, DA3METRIC-LARGE, DA3MONO-LARGE.
+# DA3-LARGE, DA3-GIANT, DA3NESTED and the 1.1 builds of those are CC BY-NC
+# and are rejected.
+# DA3-SMALL and DA3-BASE also estimate camera pose for a set of views.
+# DA3METRIC-LARGE returns canonical metric depth. Metres are
+# depth * (focal / 300), with focal taken from FOCAL or from the predicted
+# intrinsics.
+# =============================================================================
+
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git libgl1 libglib2.0-0 libsm6 libxext6 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN git clone --depth 1 https://github.com/ByteDance-Seed/Depth-Anything-3.git /opt/da3 \
+    && pip install --no-cache-dir "numpy<2" \
+    && pip install --no-cache-dir -e /opt/da3 \
+    && pip install --no-cache-dir "numpy<2" opencv-python-headless
+
+ENV HF_HOME=/workspace/weights/hf \
+    MODEL_ID=depth-anything/DA3-SMALL \
+    INPUT=/workspace/images \
+    OUTPUT=/workspace/runs/da3 \
+    MODE=single \
+    FOCAL=
+
+RUN mkdir -p /workspace/images /workspace/runs /workspace/weights/hf
+
+COPY <<'PYTHON' /workspace/inference.py
+"""Depth Anything 3 inference. Allowed weights: Apache 2.0 only."""
+import json
+import os
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+from depth_anything_3.api import DepthAnything3
+
+ALLOWED = {
+    "depth-anything/DA3-SMALL",
+    "depth-anything/DA3-BASE",
+    "depth-anything/DA3METRIC-LARGE",
+    "depth-anything/DA3MONO-LARGE",
+    "depth-anything/da3-small",
+    "depth-anything/da3-base",
+    "depth-anything/da3metric-large",
+    "depth-anything/da3mono-large",
+}
+CANONICAL = {
+    "depth-anything/da3-small": "depth-anything/DA3-SMALL",
+    "depth-anything/da3-base": "depth-anything/DA3-BASE",
+    "depth-anything/da3metric-large": "depth-anything/DA3METRIC-LARGE",
+    "depth-anything/da3mono-large": "depth-anything/DA3MONO-LARGE",
+}
+EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+
+
+def list_images(path: Path):
+    if path.is_file():
+        return [path]
+    return sorted(p for p in path.rglob("*") if p.suffix.lower() in EXTS)
+
+
+def resolve_model(model_id: str) -> tuple[str, str]:
+    if model_id not in ALLOWED and not Path(model_id).is_dir():
+        raise SystemExit(
+            "MODEL_ID must be one of: depth-anything/DA3-SMALL, DA3-BASE, "
+            "DA3METRIC-LARGE, DA3MONO-LARGE"
+        )
+    canonical = CANONICAL.get(model_id, model_id)
+    local = Path("/workspace/weights/hf") / canonical
+    if local.is_dir() and (local / "config.json").exists():
+        return str(local), canonical
+    return canonical, canonical
+
+
+def colorize(depth: np.ndarray) -> np.ndarray:
+    lo, hi = float(np.min(depth)), float(np.max(depth))
+    norm = (depth - lo) / (hi - lo + 1e-8)
+    gray = (norm * 255).astype(np.uint8)
+    return cv2.applyColorMap(gray, cv2.COLORMAP_INFERNO)
+
+
+def metric_depth(depth: np.ndarray, intrinsics, focal_env: str):
+    if focal_env:
+        focal = float(focal_env)
+    elif intrinsics is not None:
+        focal = float((intrinsics[0, 0] + intrinsics[1, 1]) / 2)
+    else:
+        return None
+    return depth * (focal / 300.0)
+
+
+def save_view(depth, conf, dest: Path, metric):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    np.save(dest.with_suffix(".npy"), depth.astype(np.float32))
+    cv2.imwrite(str(dest.with_name(dest.stem + "_color.png")), colorize(depth))
+    if conf is not None:
+        np.save(dest.with_name(dest.stem + "_conf.npy"), conf.astype(np.float32))
+    if metric is not None:
+        np.save(dest.with_name(dest.stem + "_meters.npy"), metric.astype(np.float32))
+
+
+def run_batch(model, paths, out: Path, model_id: str, focal_env: str):
+    prediction = model.inference([str(p) for p in paths])
+    records = []
+    for i, path in enumerate(paths):
+        depth = prediction.depth[i]
+        conf = None if prediction.conf is None else prediction.conf[i]
+        metric = None
+        if "METRIC" in model_id:
+            k = None if prediction.intrinsics is None else prediction.intrinsics[i]
+            metric = metric_depth(depth, k, focal_env)
+        save_view(depth, conf, out / path.stem, metric)
+        item = {"file": str(path), "depth": str(out / f"{path.stem}.npy")}
+        if metric is not None:
+            item["meters"] = str(out / f"{path.stem}_meters.npy")
+        if prediction.extrinsics is not None:
+            item["extrinsics"] = prediction.extrinsics[i].tolist()
+        if prediction.intrinsics is not None:
+            item["intrinsics"] = prediction.intrinsics[i].tolist()
+        records.append(item)
+        print(path.name, depth.shape)
+    return records
+
+
+def main():
+    model_id = os.environ.get("MODEL_ID", "depth-anything/DA3-SMALL")
+    source, canonical = resolve_model(model_id)
+    mode = os.environ.get("MODE", "single").strip().lower()
+    if mode not in {"single", "multiview"}:
+        raise SystemExit("MODE must be single or multiview")
+    if mode == "multiview" and ("METRIC" in canonical or "MONO" in canonical):
+        raise SystemExit("MODE=multiview needs DA3-SMALL or DA3-BASE")
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = DepthAnything3.from_pretrained(source).to(device=device)
+
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/da3"))
+    out.mkdir(parents=True, exist_ok=True)
+    images = list_images(src)
+    if not images:
+        raise SystemExit(f"no images in {src}")
+
+    focal_env = os.environ.get("FOCAL", "").strip()
+    records = []
+    if mode == "multiview":
+        records = run_batch(model, images, out, canonical, focal_env)
+    else:
+        for path in images:
+            records.extend(run_batch(model, [path], out, canonical, focal_env))
+
+    dest = out / "da3.json"
+    dest.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[OK] {dest}")
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/inference.py"]

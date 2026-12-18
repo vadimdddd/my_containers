@@ -1,0 +1,120 @@
+# =============================================================================
+# qwen3vl_docker
+# Qwen3-VL Instruct (Alibaba, Apache 2.0). A free-form question about a frame:
+# description, OCR, counting, spatial relations. Default weights are 2B.
+# MODEL_ID=Qwen/Qwen3-VL-8B-Instruct selects the 8B checkpoint.
+# =============================================================================
+
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN pip install --no-cache-dir \
+        "transformers==5.27.1" \
+        accelerate \
+        pillow
+
+ENV HF_HOME=/workspace/weights/hf \
+    MODEL_ID=Qwen/Qwen3-VL-2B-Instruct \
+    INPUT=/workspace/images \
+    OUTPUT=/workspace/runs/qwen3vl \
+    PROMPT="Describe this image." \
+    MAX_NEW_TOKENS=512
+
+RUN mkdir -p /workspace/images /workspace/runs /workspace/weights/hf
+
+COPY <<'PYTHON' /workspace/inference.py
+"""Qwen3-VL inference. Code and weights: Apache 2.0."""
+import json
+import os
+from pathlib import Path
+
+import torch
+from PIL import Image
+from transformers import AutoProcessor, Qwen3VLForConditionalGeneration
+
+ALLOWED = {
+    "Qwen/Qwen3-VL-2B-Instruct",
+    "Qwen/Qwen3-VL-8B-Instruct",
+}
+EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+
+
+def list_images(path: Path):
+    if path.is_file():
+        return [path]
+    return sorted(p for p in path.rglob("*") if p.suffix.lower() in EXTS)
+
+
+def resolve_model(model_id: str) -> str:
+    if model_id not in ALLOWED and not Path(model_id).is_dir():
+        raise SystemExit("MODEL_ID must be Qwen/Qwen3-VL-2B-Instruct or Qwen/Qwen3-VL-8B-Instruct")
+    local = Path("/workspace/weights/hf") / model_id
+    if local.is_dir() and (local / "config.json").exists():
+        return str(local)
+    return model_id
+
+
+def main():
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model_id = os.environ.get("MODEL_ID", "Qwen/Qwen3-VL-2B-Instruct")
+    source = resolve_model(model_id)
+    dtype = torch.bfloat16 if device == "cuda" and torch.cuda.is_bf16_supported() else torch.float32
+    model = Qwen3VLForConditionalGeneration.from_pretrained(
+        source, dtype=dtype, device_map="auto" if device == "cuda" else None,
+    )
+    if device != "cuda":
+        model = model.to(device)
+    model.eval()
+    processor = AutoProcessor.from_pretrained(source)
+
+    prompt = os.environ.get("PROMPT", "Describe this image.")
+    max_new = int(os.environ.get("MAX_NEW_TOKENS", "512"))
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/qwen3vl"))
+    out.mkdir(parents=True, exist_ok=True)
+    images = list_images(src)
+    if not images:
+        raise SystemExit(f"no images in {src}")
+
+    records = []
+    for path in images:
+        image = Image.open(path).convert("RGB")
+        messages = [{
+            "role": "user",
+            "content": [
+                {"type": "image", "image": image},
+                {"type": "text", "text": prompt},
+            ],
+        }]
+        inputs = processor.apply_chat_template(
+            messages,
+            tokenize=True,
+            add_generation_prompt=True,
+            return_dict=True,
+            return_tensors="pt",
+        )
+        inputs = inputs.to(model.device)
+        with torch.inference_mode():
+            generated = model.generate(**inputs, max_new_tokens=max_new)
+        trimmed = [out_ids[len(in_ids):] for in_ids, out_ids in zip(inputs.input_ids, generated)]
+        text = processor.batch_decode(
+            trimmed, skip_special_tokens=True, clean_up_tokenization_spaces=False,
+        )[0]
+        records.append({"file": str(path), "prompt": prompt, "answer": text})
+        print(path.name, text)
+
+    dest = out / "qwen3vl.json"
+    dest.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[OK] {dest}")
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/inference.py"]

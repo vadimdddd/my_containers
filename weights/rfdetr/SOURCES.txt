@@ -1,0 +1,15 @@
+# Источники весов: rfdetr
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+rfdetr/rf-detr-base.pth	https://repo.roboflow.com/rfdetr/rf-detr-base-coco.pth
+rfdetr/rf-detr-nano.pth	https://repo.roboflow.com/rfdetr/nano_coco/checkpoint_best_regular.pth
+rfdetr/rf-detr-small.pth	https://repo.roboflow.com/rfdetr/small_coco/checkpoint_best_regular.pth
+rfdetr/rf-detr-medium.pth	https://repo.roboflow.com/rfdetr/medium_coco/checkpoint_best_regular.pth
+rfdetr/rf-detr-large.pth	https://repo.roboflow.com/rfdetr/rf-detr-large-2026.pth
+rfdetr/rf-detr-seg-nano.pt	https://repo.roboflow.com/rfdetr/rf-detr-seg-n-ft.pth
+rfdetr/rf-detr-seg-small.pt	https://repo.roboflow.com/rfdetr/rf-detr-seg-s-ft.pth
+rfdetr/rf-detr-seg-medium.pt	https://repo.roboflow.com/rfdetr/rf-detr-seg-m-ft.pth
+rfdetr/rf-detr-seg-large.pt	https://repo.roboflow.com/rfdetr/rf-detr-seg-l-ft.pth
+rfdetr/rf-detr-seg-xlarge.pt	https://repo.roboflow.com/rfdetr/rf-detr-seg-xl-ft.pth
+rfdetr/rf-detr-seg-xxlarge.pt	https://repo.roboflow.com/rfdetr/rf-detr-seg-2xl-ft.pth

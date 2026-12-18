@@ -1,0 +1,5 @@
+# Источники весов: dfine
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+dfine/dfine_m_coco.pth	https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_m_coco.pth

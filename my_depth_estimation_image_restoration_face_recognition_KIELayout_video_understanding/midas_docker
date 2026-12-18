@@ -22,6 +22,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
+ENV HF_HOME=/workspace/weights/hf
+
 RUN pip install --no-cache-dir \
     torch==2.6.0 torchvision==0.21.0 \
     --index-url https://download.pytorch.org/whl/cu126
@@ -49,6 +51,13 @@ from PIL import Image
 import torch
 from transformers import DPTImageProcessor, DPTForDepthEstimation
 
+def resolve_model(model_id):
+    local = os.path.join("/workspace/weights/hf", model_id)
+    if os.path.isfile(os.path.join(local, "config.json")) or os.path.isfile(os.path.join(local, "model_index.json")):
+        return local
+    return model_id
+
+
 MODELS = {
     "tiny": "Intel/dpt-swinv2-tiny-256",
     "large": "Intel/dpt-beit-large-512",
@@ -68,8 +77,8 @@ def main():
         f.write(f"=== MiDaS Inference ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
         f.write(f"Model: {args.size} ({MODELS[args.size]})\n")
 
-    processor = DPTImageProcessor.from_pretrained(MODELS[args.size])
-    model = DPTForDepthEstimation.from_pretrained(MODELS[args.size]).cuda().eval()
+    processor = DPTImageProcessor.from_pretrained(resolve_model(MODELS[args.size]))
+    model = DPTForDepthEstimation.from_pretrained(resolve_model(MODELS[args.size])).cuda().eval()
 
     if os.path.isdir(args.input):
         images = sorted([os.path.join(args.input, f)

@@ -1,0 +1,6 @@
+# Источники весов: uniface
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+uniface/retinaface_mv2.onnx	https://github.com/yakhyo/uniface/releases/download/weights/retinaface_mv2.onnx
+uniface/adaface_ir_18.onnx	https://github.com/yakhyo/adaface-onnx/releases/download/weights/adaface_ir_18.onnx

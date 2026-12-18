@@ -1,6 +1,6 @@
-# CV Segmentation Pipeline: 8 моделей для сегментации
+# CV Segmentation Pipeline: 9 моделей для сегментации
 
-Восемь Docker-контейнеров для задач сегментации с **permissive-лицензиями**, позволяющими коммерческое использование без раскрытия кода.
+Девять Docker-контейнеров для задач сегментации с **permissive-лицензиями**, позволяющими коммерческое использование без раскрытия кода.
 
 Каждый контейнер — это **полностью автоматический пайплайн**:
 ```text
@@ -25,6 +25,8 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 - [Mask2Former](#mask2former)
 - [Detectron2 Mask R-CNN](#detectron2-mask-r-cnn)
 - [MONAI](#monai)
+- [SAM 2](#sam-2)
+- [RF-DETR-Seg](#rf-detr-seg)
 - [Какую модель выбирать](#какую-модель-выбирать)
 - [Описание блоков кода](#описание-блоков-кода)
 - [Что на выходе](#что-на-выходе)
@@ -45,6 +47,7 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 | 6 | **Detectron2 Mask R-CNN** | Instance | Apache 2.0 | ⚡ | mask AP | Различение экземпляров |
 | 7 | **MONAI** | Medical 3D | Apache 2.0 | — | Dice | Медицина (DICOM/NIfTI) |
 | 8 | **SAM 2** | Маска по точке, рамке и видео | Apache 2.0 | зависит от размера | качество маски | Классы учить не нужно, объект показывают точкой или рамкой |
+| 9 | **RF-DETR-Seg** | Instance, готовые классы COCO | Apache 2.0 | Nano быстрее, 2XL точнее | mask AP 40.3–49.9 | Свои классы — через WEIGHTS после дообучения |
 
 ---
 
@@ -68,7 +71,13 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 - Автономное вождение (дорога, разметка, препятствия).
 - Аэрофотосъёмка (здания, растительность, вода).
 
-### Instance segmentation (Detectron2 Mask R-CNN)
+### Маска по подсказке (SAM 2)
+
+**Что делает:** вырезает объект, который показали точкой или рамкой, и ведёт эту маску по видео.
+
+**Когда использовать:** класса в обучении нет, оператор или предыдущий детектор указывает, что вырезать.
+
+### Instance segmentation (Detectron2 Mask R-CNN, RF-DETR-Seg)
 
 **Что делает:** различает **отдельные экземпляры** объектов и создаёт маску для каждого.
 
@@ -111,6 +120,7 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 ├── detectron2_maskrcnn_docker # Mask R-CNN (Apache 2.0)
 ├── monai_docker # MONAI (Apache 2.0)
 ├── sam2_docker # SAM 2 (Apache 2.0)
+├── rfdetr_seg_docker # RF-DETR-Seg (Apache 2.0)
 ├── README.md
 │
 ├── datasets/ # монтируется → /workspace/datasets
@@ -493,45 +503,72 @@ docker run --gpus all --ipc host --net host monai
 
 Внутри контейнера — nvcr.io/nvidia/pytorch:24.08-py3 с CUDA 12.x.
 
+## SAM 2
+
+Лицензия: Apache 2.0. Маска по точке или рамке, в том числе по видео. Свои классы не учит.
+
+Варианты на диске: `facebook/sam2.1-hiera-small` по умолчанию, `facebook/sam2.1-hiera-base-plus`, `facebook/sam2.1-hiera-large`. Small быстрее, large аккуратнее на тонких краях и мелких объектах.
+
+```bash
+docker build -f sam2_docker -t sam2 .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  -e POINTS="320,240" -e POINT_LABELS="1" \
+  sam2
+```
+
+## RF-DETR-Seg
+
+Лицензия: Apache 2.0 на код и на все размеры от Nano до 2XLarge. Находит экземпляры классов COCO и пишет маску каждого. Свой чекпоинт задаётся через `WEIGHTS`.
+
+| MODEL_SIZE | COCO mask AP | Разрешение | Когда |
+| --- | --- | --- | --- |
+| nano | 40.3 | 312 | По умолчанию, меньше задержка |
+| small | 43.1 | 384 | Компромисс |
+| medium | 45.3 | 432 | Ближе к Mask R-CNN по качеству, без двух стадий |
+| large | 47.1 | 504 | Точнее medium |
+| xlarge | 48.8 | 624 | Крупные кадры, больше памяти |
+| 2xlarge | 49.9 | 768 | Максимум качества в этой линейке |
+
+```bash
+docker build -f rfdetr_seg_docker -t rfdetr-seg .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  -e MODEL_SIZE=nano \
+  rfdetr-seg
+```
+
+Маски, overlay и `rfdetr_seg.json` пишутся в `/workspace/runs/rfdetr_seg`.
+
 ## Какую модель выбирать
 
 ### По задаче
 | Задача | Рекомендация |
 | --- | --- |
 | Real-time semantic segmentation (≥30 FPS) | PIDNet-S/M |
-| Максимальная точность semantic | Mask2Former (Swin-L), SegFormer |
-| Чёткиe границы объектов | DeepLabV3+ |
+| Максимальная точность semantic | Mask2Former, SegFormer |
+| Чёткие границы объектов | DeepLabV3+ |
 | Малые данные, медицина | U-Net |
-| Instance segmentation | Detectron2 Mask R-CNN |
+| Instance на своих классах, обучение с нуля коллекции | Detectron2 Mask R-CNN |
+| Instance на классах COCO без своего обучения | RF-DETR-Seg |
+| Маска по точке, рамке или видео | SAM 2 |
 | Медицинская 3D-сегментация | MONAI |
-| Универсальность (semantic+instance) | Mask2Former |
-| Сложные сцены с переменным освещением | Mask2Former |
+| Semantic и instance одной моделью | Mask2Former |
 
-### По типу
-Semantic (DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former):
-
-Классифицируют каждый пиксель.
-
-Не различают экземпляры.
-
-Метрика: mIoU.
-
-Instance (Mask R-CNN):
-
-Различают экземпляры.
-
-Метрика: mask AP.
-
-Формат данных: COCO с полигонами.
-
-Medical (MONAI):
-
-3D-данные.
-
-Метрика: Dice.
+### Если подходят несколько
+| Задача | Контейнеры | Чем отличаются |
+| --- | --- | --- |
+| Каждый пиксель своего класса | DeepLabV3+, SegFormer, Mask2Former, PIDNet, U-Net | PIDNet берут ради FPS. DeepLabV3+ держит границу. SegFormer и Mask2Former сильнее на сложной сцене. Mask2Former ещё отделяет экземпляры. U-Net рассчитан на малую выборку. |
+| Посчитать объекты и дать маску | Mask R-CNN, RF-DETR-Seg, Mask2Former | Mask R-CNN учится на своём COCO с полигонами и проходит двухстадийный пайплайн коллекции до ONNX. RF-DETR-Seg сразу работает на готовых весах COCO, без NMS, размер выбирается от Nano до 2XL. Mask2Former закрывает semantic, instance и panoptic, обучение тяжелее. |
+| Вырезать один показанный объект | SAM 2 и RF-DETR-Seg | SAM 2 не знает классов: нужна точка или рамка, зато есть видео. RF-DETR-Seg сам находит все экземпляры известных классов и точку не просит. |
+| Медицина | U-Net и MONAI | U-Net — 2D-снимок. MONAI — объём DICOM или NIfTI. |
 
 ### По лицензии
-Все восемь моделей — Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
+Все девять контейнеров — Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
 
 ## Описание блоков кода
 Все контейнеры (кроме MONAI) следуют единой структуре.
@@ -704,4 +741,7 @@ docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
 | Mask2Former | Apache 2.0 | Apache 2.0 | ✅ | Да |
 | Detectron2 Mask R-CNN | Apache 2.0 | Apache 2.0 | ✅ | Да |
 | MONAI | Apache 2.0 | Apache 2.0 | ✅ | Да |
-Все восемь контейнеров можно использовать в закрытых коммерческих продуктах без юридических рисков.
+| SAM 2 | Apache 2.0 | Apache 2.0 | ✅ | Да |
+| RF-DETR-Seg | Apache 2.0 | Apache 2.0 | ✅ | Да |
+
+Все девять контейнеров можно использовать в закрытых коммерческих продуктах без юридических рисков.

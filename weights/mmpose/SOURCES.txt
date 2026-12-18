@@ -1,0 +1,5 @@
+# Источники весов: mmpose
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+mmpose/hrnet_w32_coco_256x192-c78dce93_20200708.pth	https://download.openmmlab.com/mmpose/top_down/hrnet/hrnet_w32_coco_256x192-c78dce93_20200708.pth

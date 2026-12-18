@@ -1,0 +1,7 @@
+# Источники весов: detectron2
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+detectron2/faster_rcnn_R_50_FPN_3x/model_final_280758.pkl	https://dl.fbaipublicfiles.com/detectron2/COCO-Detection/faster_rcnn_R_50_FPN_3x/137849458/model_final_280758.pkl
+detectron2/mask_rcnn_R_50_FPN_3x/model_final_f10217.pkl	https://dl.fbaipublicfiles.com/detectron2/COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x/137849600/model_final_f10217.pkl
+detectron2/keypoint_rcnn_R_50_FPN_3x/model_final_a6e10b.pkl	https://dl.fbaipublicfiles.com/detectron2/COCO-Keypoints/keypoint_rcnn_R_50_FPN_3x/137849621/model_final_a6e10b.pkl

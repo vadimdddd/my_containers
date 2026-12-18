@@ -1,0 +1,85 @@
+# =============================================================================
+# paddleocr_vl_docker
+# PaddleOCR-VL-1.8 (Apache 2.0). Page parsing: layout, reading order, text,
+# tables, formulas. Chart and seal recognition stay off unless enabled.
+# =============================================================================
+
+FROM paddlepaddle/paddle:3.0.0-gpu-cuda12.6-cudnn9.5-trt10.5
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN pip install --no-cache-dir "paddleocr[doc-parser]==3.8.0"
+
+ENV HOME=/workspace/weights/paddle_home \
+    PADDLE_PDX_MODEL_SOURCE=bos \
+    INPUT=/workspace/images \
+    OUTPUT=/workspace/runs/paddleocr_vl \
+    PIPELINE_VERSION=v1.8 \
+    VL_REC_MODEL_DIR=/workspace/weights/hf/PaddlePaddle/PaddleOCR-VL-1.8 \
+    USE_CHART_RECOGNITION=0 \
+    USE_SEAL_RECOGNITION=0 \
+    USE_LAYOUT_DEFORM=0
+
+RUN mkdir -p /workspace/images /workspace/runs /workspace/weights/paddle_home \
+        /workspace/weights/hf/PaddlePaddle
+
+COPY <<'PYTHON' /workspace/inference.py
+"""PaddleOCR-VL page parser. Code and weights: Apache 2.0."""
+import os
+from pathlib import Path
+
+from paddleocr import PaddleOCRVL
+
+EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff", ".pdf"}
+
+
+def flag(name: str) -> bool:
+    return os.environ.get(name, "0").strip() in {"1", "true", "True", "yes"}
+
+
+def list_inputs(path: Path):
+    if path.is_file():
+        return [path]
+    return sorted(p for p in path.rglob("*") if p.suffix.lower() in EXTS)
+
+
+def main():
+    version = os.environ.get("PIPELINE_VERSION", "v1.8")
+    if version not in {"v1.8", "v1.6"}:
+        raise SystemExit("PIPELINE_VERSION must be v1.8 or v1.6")
+    kwargs = {
+        "pipeline_version": version,
+        "use_chart_recognition": flag("USE_CHART_RECOGNITION"),
+        "use_seal_recognition": flag("USE_SEAL_RECOGNITION"),
+        "use_layout_deform": flag("USE_LAYOUT_DEFORM"),
+    }
+    model_dir = Path(os.environ.get("VL_REC_MODEL_DIR", ""))
+    if model_dir.is_dir() and (model_dir / "config.json").exists():
+        kwargs["vl_rec_model_dir"] = str(model_dir)
+
+    pipeline = PaddleOCRVL(**kwargs)
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/paddleocr_vl"))
+    out.mkdir(parents=True, exist_ok=True)
+    items = list_inputs(src)
+    if not items:
+        raise SystemExit(f"no images or pdf in {src}")
+
+    for path in items:
+        dest = out / path.stem
+        dest.mkdir(parents=True, exist_ok=True)
+        for result in pipeline.predict(str(path)):
+            result.save_to_json(save_path=str(dest))
+            result.save_to_markdown(save_path=str(dest))
+        print(f"[OK] {path.name} -> {dest}")
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/inference.py"]

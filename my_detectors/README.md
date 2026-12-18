@@ -676,11 +676,13 @@ docker run -it --rm --gpus all --shm-size=8g \
 
 ## Какую модель выбирать
 
+Сначала выбери строку по задаче. Если в строке несколько контейнеров, ниже написано, чем они отличаются.
+
 ### По задаче
 | Задача | Рекомендация |
 | --- | --- |
 | Real-time детекция (≥30 FPS) | YOLOv9, MMDetection YOLOX-S |
-| Максимальное качество на COCO | RF-DETR Medium |
+| Максимальное качество рамок | RF-DETR Large; Medium, если нужен запас скорости |
 | Лёгкая модель для edge | D-FINE Nano |
 | Мелкие объекты в сложной сцене | Double Head, Cascade R-CNN, Detectron2 Faster R-CNN |
 | Точные рамки в плотной сцене | Cascade R-CNN |
@@ -690,8 +692,21 @@ docker run -it --rm --gpus all --shm-size=8g \
 | 3D-детекция (LiDAR) | MMDetection3D (CenterPoint, PointPillars) |
 | 3D-детекция (monocular) | MMDetection3D (FCOS3D) |
 | 3D multi-modal fusion | MMDetection3D (BEVFusion, UniAD) |
-| Сегментация + детекция | RF-DETR (RF-DETR-Seg) |
+| Объект по текстовой фразе | MM-Grounding-DINO |
+| Объект под углом | MMRotate |
+| Рамка и маска экземпляра | `my_segmentators/rfdetr_seg_docker` |
 | LabelMe-разметка «из коробки» | MMDetection, Faster R-CNN, Cascade R-CNN, Double Head, Detectron2 |
+
+### Если подходят несколько
+| Задача | Контейнеры | Чем отличаются |
+| --- | --- | --- |
+| Скорость на своих классах | YOLOv9 и YOLOX | YOLOv9 — отдельный стек MIT и привычные YOLO-метки. YOLOX живёт внутри MMDetection: тот же one-stage, общие конфиги OpenMMLab. |
+| Качество рамки | RF-DETR и D-FINE | Оба DETR без NMS. RF-DETR Medium/Large берут, когда важнее AP. D-FINE Nano/Small берут для edge и более лёгкого чекпоинта. Размеры RF-DETR Atto, Femto, Pico, XL и 2XL в коллекцию не входят: у этих весов лицензия Roboflow PML. |
+| Мелкий объект | Double Head, Cascade, Faster R-CNN | Double Head отдельно учит класс и рамку, отсюда запас на мелких объектах. Cascade трижды уточняет рамку порогами IoU 0.5, 0.6 и 0.7, поэтому рамка плотнее. Faster R-CNN проще и быстрее обеих схем. |
+| Один и тот же Faster R-CNN | MMDetection и Detectron2 | MMDetection принимает LabelMe и экспортирует через mmdeploy. Detectron2 удобен, когда голову, loss или датасет нужно править прямо в PyTorch. |
+| Фраза вместо списка классов | MM-Grounding-DINO, Florence-2, Qwen3-VL | MM-Grounding-DINO отдаёт рамки детектора. Florence-2 умеет grounding служебным промптом. Qwen3-VL отвечает текстом и рамку в файл детекции не пишет. |
+| Повёрнутый объект | MMRotate | Осевая рамка YOLO, RF-DETR и Faster R-CNN режет объект под углом. Для аэрофото и наклонных строк нужен повёрнутый прямоугольник. |
+| 3D | MMDetection3D | CenterPoint и PointPillars работают с облаком LiDAR. FCOS3D оценивает 3D-рамку по одному кадру. BEVFusion смешивает камеру и LiDAR. |
 
 ### По типу модели
 One-stage (YOLOv9, MMDetection one-stage, RF-DETR, D-FINE):
@@ -719,7 +734,7 @@ Two-stage (Detectron2 Faster R-CNN, Faster R-CNN MMDetection, Cascade R-CNN, Dou
 spconv 2.x для sparse convolutions.
 
 ### По лицензии
-Все девять моделей — permissive (MIT или Apache 2.0). Коммерческое использование без раскрытия кода разрешено.
+Все одиннадцать контейнеров — MIT или Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
 
 ## Описание блоков кода
 Все контейнеры следуют единой структуре. Ниже — что делает каждый скрипт.
@@ -967,4 +982,7 @@ docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
 | Faster R-CNN (MMDetection) | Apache 2.0 | Apache 2.0 | ✅ Да |
 | Cascade R-CNN | Apache 2.0 | Apache 2.0 | ✅ Да |
 | Double Head | Apache 2.0 | Apache 2.0 | ✅ Да |
-Все девять образов можно использовать в закрытых коммерческих продуктах без юридических рисков.
+| MM-Grounding-DINO | Apache 2.0 | Apache 2.0 | ✅ Да |
+| MMRotate | Apache 2.0 | Apache 2.0 | ✅ Да |
+
+Все одиннадцать образов можно использовать в закрытых коммерческих продуктах без юридических рисков.

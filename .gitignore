@@ -1,0 +1,6 @@
+# Model binaries stay on disk. Git keeps only the link files.
+weights/**
+!weights/**/
+!weights/SOURCES.md
+!weights/**/SOURCES.txt
+!weights/rapidocr/default_models.yaml

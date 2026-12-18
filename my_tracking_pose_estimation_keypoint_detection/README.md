@@ -123,5 +123,12 @@ docker run ... -e NUM_KEYPOINTS=4 detectron2-kpts
 | Custom keypoints (multi-class) | MMPose Keypoint |
 | Custom keypoints (one-class) | Detectron2 Keypoint |
 
+### Если подходят несколько
+| Задача | Контейнеры | Чем отличаются |
+| --- | --- | --- |
+| Вести объект по видео | ByteTrack и MMTracking | ByteTrack — лёгкий трекер поверх уже готовых рамок детектора. MMTracking нужен, когда трекер, детектор и конфиг должны быть из OpenMMLab, включая SOT и VID. |
+| Поза человека | RTMPose и MMPose | RTMPose рассчитан на real-time и экспорт в ONNX. MMPose шире: тело, лицо, кисть, животные и смена конфига без отдельного контейнера. |
+| Свои точки на детали | MMPose Keypoint и Detectron2 Keypoint | MMPose Keypoint держит несколько классов и произвольное число точек. Detectron2 Keypoint проще, когда класс один. |
+
 ## Лицензии
 Все шесть — MIT или Apache 2.0. Коммерческое использование разрешено.

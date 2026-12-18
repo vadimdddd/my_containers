@@ -1,1 +1,1 @@
-weights/rapidocr/**/*.onnx filter=lfs diff=lfs merge=lfs -text
+# Weight binaries stay on disk. Git stores only SOURCES link files.

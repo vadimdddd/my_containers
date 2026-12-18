@@ -1,0 +1,5 @@
+# Источники весов: mmrotate
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+mmrotate/rotated_rtmdet_s-3x-dota-11f6ccf5.pth	https://download.openmmlab.com/mmrotate/v1.0/rotated_rtmdet/rotated_rtmdet_s-3x-dota/rotated_rtmdet_s-3x-dota-11f6ccf5.pth

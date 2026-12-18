@@ -1,5 +1,5 @@
 # CV Pipeline: полная коллекция Docker-контейнеров для Computer Vision
-49 Docker-контейнеров для Computer Vision. В коллекцию попадает модель, только если и код, и веса, которые скачивает контейнер, разрешают коммерческую разработку без раскрытия своего кода: MIT или Apache 2.0. Два исключения названы в таблице лицензий: SDXL (CreativeML Open RAIL++-M, коммерция с запретом вредоносного контента) и TensorRT (бесплатная лицензия NVIDIA, только GPU NVIDIA). Большинство контейнеров обучает модель на своих данных и отдаёт ONNX. Florence-2, MM-Grounding-DINO, SAM 2 и SigLIP 2 запускают готовые веса и не требуют своего списка классов. MMRotate стартует с готовых весов OpenMMLab на повёрнутых рамках DOTA и дообучается на свои классы, если задан TRAIN_CONFIG. MM-Grounding-DINO дообучается так же.
+53 Docker-контейнера для Computer Vision. В коллекцию попадает модель, только если и код, и веса, которые скачивает контейнер, разрешают коммерческую разработку без раскрытия своего кода: MIT или Apache 2.0. Два исключения названы в таблице лицензий: SDXL (CreativeML Open RAIL++-M, коммерция с запретом вредоносного контента) и TensorRT (бесплатная лицензия NVIDIA, только GPU NVIDIA). Большинство контейнеров обучает модель на своих данных и отдаёт ONNX. Florence-2, Qwen3-VL, MM-Grounding-DINO, SAM 2, RF-DETR-Seg, SigLIP 2, PaddleOCR-VL и Depth Anything 3 запускают готовые веса. MMRotate стартует с готовых весов OpenMMLab на повёрнутых рамках DOTA и дообучается на свои классы, если задан TRAIN_CONFIG. MM-Grounding-DINO дообучается так же.
 
 ## Содержание
 
@@ -30,11 +30,13 @@
 | Каждый пиксель известного класса | `my_segmentators/deeplabv3plus_docker`, `my_segmentators/segformer_docker`, `my_segmentators/mask2former_docker` | Apache 2.0 | Semantic. Нужна разметка масок. Mask2Former ещё и instance. |
 | Сегментация в реальном времени | `my_segmentators/pidnet_docker` | Apache 2.0 | Скорость важнее максимального mIoU. |
 | Мало данных, медицина на 2D | `my_segmentators/unet_docker` | Apache 2.0 | Лёгкий encoder-decoder. |
-| Отдельные экземпляры с маской | `my_segmentators/detectron2_maskrcnn_docker` | Apache 2.0 | Mask R-CNN. Считает объекты по одному. |
+| Отдельные экземпляры с маской | `my_segmentators/detectron2_maskrcnn_docker`, `my_segmentators/rfdetr_seg_docker` | Apache 2.0 | Mask R-CNN учится на своих полигонах. RF-DETR-Seg сразу работает на классах COCO, размер от Nano до 2XL. |
 | Маска по точке или рамке, в том числе по видео | `my_segmentators/sam2_docker` | Apache 2.0 | SAM 2. Свои классы не учит: пользователь показывает, что вырезать. |
 | Медицинский объём DICOM или NIfTI | `my_segmentators/monai_docker` | Apache 2.0 | 3D-сегментация. Для обычного промышленного 2D не нужен. |
 | Подпись кадра, OCR, детекция и grounding одним промптом | `my_vlm/florence2_docker` | MIT | Florence-2. Один чекпоинт на несколько задач, свой список классов не обязателен. |
-| Текст документа целиком, без схемы детектор плюс распознаватель | `my_recognizers/lightonocr_docker`, затем `my_vlm/florence2_docker` | Apache 2.0 / MIT | LightOnOCR сильнее на страницах документов. Florence-2 проще, если вместе с текстом нужны рамки. |
+| Вопрос по кадру своими словами | `my_vlm/qwen3vl_docker` | Apache 2.0 | Qwen3-VL отвечает текстом. 2B по умолчанию, 8B через `MODEL_ID`. |
+| Страница в Markdown: макет, таблицы, формулы | `my_recognizers/paddleocr_vl_docker` | Apache 2.0 | PaddleOCR-VL-1.8. Сохраняет порядок чтения. |
+| Сплошной текст документа | `my_recognizers/lightonocr_docker` | Apache 2.0 | LightOnOCR читает страницу одной моделью, без отдельного разбора макета. |
 | Промышленный OCR, много языков, дальше ONNX | `my_recognizers/paddleocr_docker`, `my_recognizers/rapidocr_docker` | Apache 2.0 | Один и тот же пайплайн: детектор текста плюс распознаватель. PaddleOCR учит и экспортирует. RapidOCR сразу считает на готовых ONNX из `weights/rapidocr`. |
 | Свой CRNN, SAR, модульный OCR | `my_recognizers/mmocr_docker` | Apache 2.0 | Тот же конструктор, что у MMDetection, но для текста. |
 | Класс по папкам с примерами | `my_classification_anomaly_detection/timm_docker` | Apache 2.0 | Быстрый прототип на 800+ архитектурах. |
@@ -45,7 +47,9 @@
 | Объект от кадра к кадру | `my_tracking_pose_estimation_keypoint_detection/bytetrack_docker` | MIT | Трекинг поверх готовых детекций. |
 | Поза человека в реальном времени | `my_tracking_pose_estimation_keypoint_detection/rtmpose_docker` | Apache 2.0 | Если нужна модульность OpenMMLab, бери `mmpose_docker`. |
 | Свои точки на детали | `my_tracking_pose_estimation_keypoint_detection/mmpose_keypoint_docker` | Apache 2.0 | Число точек задаётся. Detectron2 keypoint только для одного класса. |
-| Глубина по одному кадру | `.../depth_anything_docker`, запасной `.../midas_docker` | Apache 2.0 / MIT | Depth Anything V2 точнее. MiDaS легче. |
+| Глубина по одному кадру | `.../da3_docker`, `.../depth_anything_docker` | Apache 2.0 | DA3 MONO-LARGE для геометрии кадра. V2 Large, если нужен уже привычный чекпоинт V2. MiDaS — запас при малой памяти. |
+| Глубина нескольких видов и поза камеры | `.../da3_docker` | Apache 2.0 | `MODEL_ID` DA3-SMALL или DA3-BASE, `MODE=multiview`. |
+| Глубина в метрах | `.../da3_docker`, `.../depth_anything_docker` | Apache 2.0 | DA3METRIC-LARGE переводит глубину через focal/300. У V2 отдельные indoor и outdoor чекпоинты. |
 | Увеличить или почистить реальный кадр | `.../real_esrgan_docker` | Apache 2.0 | Blind super-resolution. |
 | Лицо: найти, узнать, точки | `.../uniface_docker` | MIT | Веса тоже MIT. InsightFace в коллекцию не входит: у весов некоммерческие условия. |
 | Только найти лицо | `.../retinaface_docker` | MIT | Без распознавания личности. |
@@ -55,6 +59,23 @@
 | Ускорить уже готовый ONNX на NVIDIA | `my_optimization/tensorrt_docker` | NVIDIA SLA, бесплатно | Ставится после любого контейнера, который отдал ONNX. |
 
 Папка `my_depth_estimation_image_restoration_face_recognition_KIELayout_video_understanding` в таблице сокращена до `.../`.
+
+### Когда на одну задачу есть несколько контейнеров
+
+Детекторы. Для скорости на своих классах есть YOLOv9 и YOLOX: первый — отдельный стек MIT, второй живёт в MMDetection. Для качества рамки RF-DETR Large точнее Medium, а D-FINE берут на edge. Мелкий объект лучше закрывают Double Head и Cascade: первый разделяет класс и рамку, второй трижды уточняет IoU. MMDetection Faster R-CNN принимает LabelMe, Detectron2 удобнее править в PyTorch. Фразу ищет MM-Grounding-DINO. Повёрнутый объект — только MMRotate.
+
+Сегментаторы. Пиксели своего класса: PIDNet для FPS, DeepLabV3+ для границы, Mask2Former и SegFormer для сложной сцены, U-Net для малой выборки. Экземпляры: Mask R-CNN учится на своих полигонах, RF-DETR-Seg сразу работает на COCO, SAM 2 вырезает то, что показали точкой, и ведёт маску по видео.
+
+Текст. PaddleOCR-VL собирает страницу в Markdown. LightOnOCR отдаёт сплошной текст. PaddleOCR и RapidOCR — промышленный det+rec: первый учит и экспортирует, второй считает готовые ONNX. Вопрос по странице задают Qwen3-VL.
+
+VLM. Florence-2 закрывает подпись, OCR и grounding служебным промптом. Qwen3-VL отвечает на свободный вопрос. SigLIP 2 выбирает класс по названию и ищет похожий кадр.
+
+Глубина. DA3 SMALL быстрее и умеет несколько видов. DA3 MONO-LARGE точнее на одном кадре. DA3METRIC-LARGE даёт метры через фокус. Depth Anything V2 остаётся рабочим вариантом, у него свои metric indoor/outdoor. MiDaS легче всех.
+
+Классификация и брак. timm быстрее для прототипа, MMPretrain — если нужен стек OpenMMLab. Брак по нормальным кадрам: Anomalib как готовый контур, отдельный PatchCore если алгоритм нужно править.
+
+Трекинг и поза. ByteTrack ведёт уже найденные рамки. RTMPose быстрее для позы человека, MMPose шире по типам точек.
+
 
 ### Пять контейнеров, которых раньше не было
 
@@ -124,20 +145,70 @@ docker run --rm --gpus all --shm-size=8g \
   siglip2
 ```
 
-Веса качаются при первом запуске в примонтированный `/workspace/weights`, чтобы следующая сборка образа их не тянула заново. Исключение — RapidOCR: 42 файла ONNX уже лежат в `weights/rapidocr` и подключены через Git LFS, контейнер их не скачивает.
+**Qwen3-VL** (`my_vlm/qwen3vl_docker`, Apache 2.0). Свободный вопрос по кадру. `PROMPT` задаёт вопрос. По умолчанию `Qwen/Qwen3-VL-2B-Instruct`. Для 8B: `MODEL_ID=Qwen/Qwen3-VL-8B-Instruct`.
+
+```bash
+cd my_vlm
+docker build -f qwen3vl_docker -t qwen3vl .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  -e PROMPT="Что лежит слева от станка?" \
+  qwen3vl
+```
+
+**PaddleOCR-VL** (`my_recognizers/paddleocr_vl_docker`, Apache 2.0). Разбор страницы в Markdown и JSON: макет, порядок чтения, таблицы, формулы. По умолчанию `PIPELINE_VERSION=v1.8`.
+
+```bash
+cd my_recognizers
+docker build -f paddleocr_vl_docker -t paddleocr-vl .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  paddleocr-vl
+```
+
+**RF-DETR-Seg** (`my_segmentators/rfdetr_seg_docker`, Apache 2.0). Маски экземпляров классов COCO. `MODEL_SIZE`: `nano`, `small`, `medium`, `large`, `xlarge`, `2xlarge`. Свой чекпоинт: `WEIGHTS`.
+
+```bash
+cd my_segmentators
+docker build -f rfdetr_seg_docker -t rfdetr-seg .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  -e MODEL_SIZE=nano \
+  rfdetr-seg
+```
+
+**Depth Anything 3** (`.../da3_docker`, Apache 2.0). По умолчанию `depth-anything/DA3-SMALL`. Другие разрешённые чекпоинты: `DA3-BASE`, `DA3METRIC-LARGE`, `DA3MONO-LARGE`. Несколько видов: `MODE=multiview`.
+
+```bash
+cd my_depth_estimation_image_restoration_face_recognition_KIELayout_video_understanding
+docker build -f da3_docker -t da3 .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  da3
+```
+
+Веса лежат на диске в `weights/` и в git не входят. В репозитории только ссылки: `weights/SOURCES.md` и `SOURCES.txt` в каждой папке. Контейнер сначала берёт уже скачанный файл, и только если его нет, качает модель сам. RapidOCR читает ONNX из `weights/rapidocr` и сам их не скачивает.
 
 ## Быстрый обзор
 | Папка | Задача | Контейнеров | Ключевые модели |
 | --- | --- | --- | --- |
 | `my_detectors` | Детекция объектов (2D, 3D, текст, угол) | 11 | YOLOv9, RF-DETR, D-FINE, MMDet, MMDet3D, Faster/Cascade/Double Head, MM-Grounding-DINO, MMRotate |
-| `my_segmentators` | Семантическая, instance и маска по подсказке | 8 | DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, Mask R-CNN, MONAI, SAM 2 |
-| `my_recognizers` | Распознавание текста (OCR) | 4 | LightOnOCR, PaddleOCR, RapidOCR, MMOCR |
+| `my_segmentators` | Семантическая, instance и маска по подсказке | 9 | DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, Mask R-CNN, MONAI, SAM 2, RF-DETR-Seg |
+| `my_recognizers` | Распознавание текста (OCR) | 5 | LightOnOCR, PaddleOCR, PaddleOCR-VL, RapidOCR, MMOCR |
 | `my_classification_...` | Классификация, anomaly detection, GAN | 5 | timm, MMPretrain, Anomalib, PatchCore, BigGAN |
 | `my_tracking_pose_...` | Трекинг, pose, keypoints | 6 | ByteTrack, MMTracking, MMPose, RTMPose, (MMPose, Detectron2)-Keypoint |
-| `my_depth_estimation...` | Depth, restoration, face, docs, видео, генерация | 12 | Depth Anything V2, MiDaS, Real-ESRGAN, MMagic, UniFace, RetinaFace LayoutParser, Table Transformer, MMAction2, VideoMAE, FLUX.2[klein4B] SDXL |
-| `my_vlm` | Промпт по кадру и поиск похожего | 2 | Florence-2, SigLIP 2 |
+| `my_depth_estimation...` | Depth, restoration, face, docs, видео, генерация | 13 | Depth Anything 3, Depth Anything V2, MiDaS, Real-ESRGAN, MMagic, UniFace, RetinaFace, LayoutParser, Table Transformer, MMAction2, VideoMAE, FLUX.2 klein 4B, SDXL |
+| `my_vlm` | Промпт по кадру и поиск похожего | 3 | Florence-2, Qwen3-VL, SigLIP 2 |
 | `my_optimization` | Оптимизация инференса | 1 | TensorRT 10.x |
-Итого: 49 контейнеров. Имя файла образа совпадает с аргументом `-f`, расширения нет: `docker build -f yolov9_docker`.
+Итого: 53 контейнера. Имя файла образа совпадает с аргументом `-f`, расширения нет: `docker build -f yolov9_docker`.
 
 ## Структура репозитория
 ```text
@@ -165,12 +236,14 @@ docker run --rm --gpus all --shm-size=8g \
 │   ├── detectron2_maskrcnn_docker
 │   ├── monai_docker
 │   ├── sam2_docker
+│   ├── rfdetr_seg_docker
 │   └── README.md
 │
 ├── my_recognizers/
 │   ├── lightonocr_docker
 │   ├── paddleocr_docker
 │   ├── rapidocr_docker
+│   ├── paddleocr_vl_docker
 │   ├── mmocr_docker
 │   └── README.md
 │
@@ -193,6 +266,7 @@ docker run --rm --gpus all --shm-size=8g \
 │
 ├── my_depth_estimation_image_restoration_face_recognition_KIELayout_video_understanding/
 │   ├── depth_anything_docker
+│   ├── da3_docker
 │   ├── midas_docker
 │   ├── real_esrgan_docker
 │   ├── mmagic_docker
@@ -208,6 +282,7 @@ docker run --rm --gpus all --shm-size=8g \
 │
 ├── my_vlm/
 │   ├── florence2_docker
+│   ├── qwen3vl_docker
 │   ├── siglip2_docker
 │   └── README.md
 │
@@ -216,7 +291,8 @@ docker run --rm --gpus all --shm-size=8g \
 │   └── README.md
 │
 ├── weights/
-│   └── rapidocr/              # ONNX PP-OCRv4, v5 и v6, Git LFS
+│   ├── SOURCES.md             # ссылки, откуда скачивать веса
+│   └── rapidocr/              # ONNX PP-OCRv4, v5 и v6, ссылки в SOURCES.txt
 │
 └── README.md                # этот файл
 ```
@@ -270,8 +346,8 @@ MMRotate (Apache 2.0) — повёрнутая рамка для объекто�
 - Mask2Former (Apache 2.0) — универсальный (semantic + instance + panoptic).
 - Detectron2 Mask R-CNN (Apache 2.0) — instance-сегментация.
 - MONAI (Apache 2.0) — медицинская 3D-сегментация (DICOM/NIfTI).
-SAM 2 (Apache 2.0) — маска по точке, рамке или видео, без обучения классов.
 - SAM 2 (Apache 2.0) — маска по точке, рамке или видео, без обучения классов.
+- RF-DETR-Seg (Apache 2.0) — маски экземпляров COCO, размеры Nano–2XL.
 
 **Когда выбирать**
 
@@ -279,8 +355,8 @@ SAM 2 (Apache 2.0) — маска по точке, рамке или видео,
 - Точность → Mask2Former, SegFormer.
 - Медицина → U-Net, MONAI.
 - Instance → Mask R-CNN.
-Маска по подсказке → SAM 2.
 - Маска по подсказке → SAM 2.
+- Экземпляры COCO без своего обучения → RF-DETR-Seg.
 
 ### my_recognizers — распознавание текста (OCR)
 
@@ -291,6 +367,7 @@ SAM 2 (Apache 2.0) — маска по точке, рамке или видео,
 - LightOnOCR-2-1B (Apache 2.0) — end-to-end VLM, SOTA на OlmOCR-Bench.
 - PaddleOCR (Apache 2.0) — традиционный toolkit (детектор + распознаватель), 80+ языков.
 - RapidOCR (Apache 2.0) — тот же пайплайн на ONNX Runtime, веса лежат в `weights/rapidocr`.
+- PaddleOCR-VL (Apache 2.0) — страница в Markdown: макет, таблицы, формулы.
 - MMOCR (Apache 2.0) — модульный конструктор (CRNN/SAR/SEG), word-level метрики.
 
 **Когда выбирать**
@@ -298,6 +375,7 @@ SAM 2 (Apache 2.0) — маска по точке, рамке или видео,
 - End-to-end документы → LightOnOCR.
 - Промышленный OCR, обучение и экспорт → PaddleOCR.
 - Промышленный OCR на готовых ONNX → RapidOCR.
+- Страница с таблицами и формулами → PaddleOCR-VL.
 - Модульность, CRNN → MMOCR.
 
 ### my_classification_anomaly_detection — классификация, аномалии, GAN
@@ -347,7 +425,8 @@ SAM 2 (Apache 2.0) — маска по точке, рамке или видео,
 
 **Что внутри**
 
-- Depth Anything V2 (Apache 2.0) — SOTA monocular depth.
+- Depth Anything 3 (Apache 2.0) — глубина, поза камеры, метрический чекпоинт.
+- Depth Anything V2 (Apache 2.0) — monocular depth, Small/Base/Large и metric indoor/outdoor.
 - MiDaS (MIT) — лёгкий depth estimation.
 - Real-ESRGAN (Apache 2.0) — blind super-resolution.
 - MMagic (Apache 2.0) — restoration toolkit (ESRGAN, BasicVSR).
@@ -362,7 +441,8 @@ SAM 2 (Apache 2.0) — маска по точке, рамке или видео,
 
 **Когда выбирать**
 
-- Depth SOTA → Depth Anything V2.
+- Глубина одного кадра → DA3 MONO-LARGE или Depth Anything V2.
+- Несколько видов и поза → DA3 SMALL или BASE.
 - Depth легко → MiDaS.
 - Restoration real-world → Real-ESRGAN.
 - Face полный пайплайн → UniFace.
@@ -379,11 +459,13 @@ SAM 2 (Apache 2.0) — маска по точке, рамке или видео,
 **Что внутри**
 
 - Florence-2 (MIT) — подпись, OCR, детекция и grounding одним чекпоинтом.
+- Qwen3-VL (Apache 2.0) — свободный вопрос по кадру, 2B или 8B.
 - SigLIP 2 (Apache 2.0) — класс по названию и поиск похожего кадра.
 
 **Когда выбирать**
 
 - Подпись, OCR и grounding → Florence-2.
+- Вопрос своими словами → Qwen3-VL.
 - Класс без обучающих картинок или поиск похожего → SigLIP 2.
 
 ### my_optimization — оптимизация инференса
@@ -495,11 +577,11 @@ docker run -it --rm --gpus all --shm-size=8g \
 Уже отклонены по этому правилу: Ultralytics YOLO и его OBB (AGPL-3.0), YOLO-World (GPL-3.0), веса InsightFace и SuperPoint (non-commercial), DUSt3R и исходный 3D Gaussian Splatting (non-commercial), FLUX.1-dev и FLUX.2 9B (non-commercial), файл весов IDEA-Research `groundingdino_swint_ogc.pth` (код Apache 2.0, на веса автор не дал подтверждения). Открытый аналог последнего — MM-Grounding-DINO.
 
 ## Лицензии
-Все 49 контейнеров — commercial-clean. Можно использовать в закрытых коммерческих продуктах без раскрытия кода.
+Все 53 контейнера — commercial-clean. Можно использовать в закрытых коммерческих продуктах без раскрытия кода.
 
 | Тип лицензии | Модели |
 | --- | --- |
 | **MIT** | YOLOv9, ByteTrack, MiDaS, UniFace, RetinaFace, Table Transformer, BigGAN, Florence-2 |
-| **Apache 2.0** | RF-DETR, D-FINE, MMDetection, MMDetection3D, Detectron2 (все), Double Head, DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, MONAI, LightOnOCR, PaddleOCR, RapidOCR, MMOCR, timm, MMPretrain, Anomalib, PatchCore, MMTracking, MMPose, RTMPose, Depth Anything V2, Real-ESRGAN, MMagic, LayoutParser, MMAction2, VideoMAE, FLUX.2 [klein] 4B, MM-Grounding-DINO, MMRotate, SAM 2, SigLIP 2 |
+| **Apache 2.0** | RF-DETR, D-FINE, MMDetection, MMDetection3D, Detectron2 (все), Double Head, DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, MONAI, LightOnOCR, PaddleOCR, RapidOCR, MMOCR, timm, MMPretrain, Anomalib, PatchCore, MMTracking, MMPose, RTMPose, Depth Anything V2, Real-ESRGAN, MMagic, LayoutParser, MMAction2, VideoMAE, FLUX.2 [klein] 4B, MM-Grounding-DINO, MMRotate, SAM 2, SigLIP 2, Qwen3-VL, PaddleOCR-VL, RF-DETR-Seg, Depth Anything 3 |
 | **CreativeML Open RAIL++-M** | Stable Diffusion XL (коммерчески разрешена с ограничениями) |
 | **NVIDIA SLA** | TensorRT (бесплатно, только для NVIDIA GPU) |

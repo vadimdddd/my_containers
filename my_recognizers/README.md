@@ -1,11 +1,12 @@
-# CV OCR Pipeline: LightOnOCR / PaddleOCR / RapidOCR / MMOCR
+# CV OCR Pipeline: LightOnOCR / PaddleOCR / PaddleOCR-VL / RapidOCR / MMOCR
 
-Четыре Docker-контейнера для задач распознавания текста с **permissive-лицензиями**.
+Пять Docker-контейнеров для задач распознавания текста с **permissive-лицензиями**.
 
 **Важное деление:**
 - **LightOnOCR-2-1B** — end-to-end VLM. На вход картинка, на выход текст.
 - **PaddleOCR** — традиционный пайплайн (детектор + распознаватель), со своим обучением.
 - **RapidOCR** — тот же пайплайн на ONNX Runtime. Веса уже лежат в `weights/rapidocr`, контейнер их не скачивает.
+- **PaddleOCR-VL-1.8** — разбор страницы: макет, порядок чтения, текст, таблицы и формулы.
 - **MMOCR** — модульный конструктор (как MMDetection/MMSegmentation).
 
 ---
@@ -16,6 +17,7 @@
 - [LightOnOCR-2-1B](#lightonocr-2-1b)
 - [PaddleOCR](#paddleocr)
 - [RapidOCR](#rapidocr)
+- [PaddleOCR-VL](#paddleocr-vl)
 - [MMOCR](#mmocr)
 - [Какую модель выбирать](#какую-модель-выбирать)
 - [Лицензии](#лицензии)
@@ -29,6 +31,7 @@
 | **LightOnOCR-2-1B** | VLM | Apache 2.0 | 1B | End-to-end |
 | **PaddleOCR** | Toolkit | Apache 2.0 | ~100MB | Детектор + распознаватель |
 | **RapidOCR** | ONNX Runtime | Apache 2.0 | PP-OCRv4/v5/v6 | Тот же пайплайн без Paddle |
+| **PaddleOCR-VL-1.8** | Document VLM | Apache 2.0 | 0.96B | Страница целиком: макет, таблицы, формулы |
 | **MMOCR** | Toolkit | Apache 2.0 | ~100MB | Модульный конструктор |
 
 ---
@@ -61,12 +64,14 @@ docker build -f lightonocr_docker -t lightonocr .
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/images:/workspace/images \
     -v $(pwd)/logs:/workspace/logs \
+    -v $(pwd)/../weights:/workspace/weights \
     lightonocr python /workspace/inference.py --image /workspace/images/doc.png
 
 # LoRA файн-тюнинг
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/runs:/workspace/runs \
+    -v $(pwd)/../weights:/workspace/weights \
     lightonocr python /workspace/finetune_lora.py --data /workspace/datasets
 ```
 
@@ -129,6 +134,24 @@ docker run --rm --gpus all \
 
 Текст и рамки пишутся в `/workspace/runs/rapidocr/rapidocr.json`. Без GPU: `-e USE_CUDA=0`.
 
+## PaddleOCR-VL
+
+**Лицензия:** Apache 2.0. Код PaddleOCR 3.8 и веса `PaddlePaddle/PaddleOCR-VL-1.8`.
+
+**Что это:** разбор страницы. Модель находит блоки, восстанавливает порядок чтения и пишет Markdown и JSON. Таблицы и формулы входят в тот же проход. Распознавание графиков и печатей включается отдельно: `USE_CHART_RECOGNITION=1`, `USE_SEAL_RECOGNITION=1`. По умолчанию `PIPELINE_VERSION=v1.8`. Версия `v1.6` тоже Apache 2.0.
+
+Локальный снимок весов кладётся в `weights/hf/PaddlePaddle/PaddleOCR-VL-1.8`. Макет PP-DocLayout при первом запуске скачивается в `weights/paddle_home`.
+
+```bash
+cd my_recognizers
+docker build -f paddleocr_vl_docker -t paddleocr-vl .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  paddleocr-vl
+```
+
 ## MMOCR
 Лицензия: Apache 2.0.
 
@@ -175,13 +198,20 @@ docker run -it --rm --gpus all --shm-size=8g \
 ## Какую модель выбирать
 | Задача | Рекомендация |
 | --- | --- |
-| End-to-end OCR документов | LightOnOCR-2-1B |
-| Промышленный OCR, обучение | PaddleOCR |
-| Промышленный OCR на готовых ONNX | RapidOCR |
-| Модульность, CRNN, SAR, SEG | MMOCR |
-| Мультиязычные документы | LightOnOCR или PaddleOCR |
-| Файн-тюнинг на кастомные данные | MMOCR (проще), LightOnOCR (LoRA) |
-| Мелкий текст, строки | MMOCR CRNN |
+| Страница в Markdown: абзацы, таблицы, формулы | PaddleOCR-VL-1.8 |
+| Сплошной текст документа без разбора макета | LightOnOCR-2-1B |
+| Промышленный OCR, своё обучение и экспорт | PaddleOCR |
+| Тот же промышленный OCR на готовых ONNX | RapidOCR |
+| Свой CRNN, SAR, модульный стек | MMOCR |
+| Мелкий текст и отдельные строки | MMOCR CRNN, либо PaddleOCR / RapidOCR |
+
+### Если подходят несколько
+| Задача | Контейнеры | Чем отличаются |
+| --- | --- | --- |
+| Прочитать документ | PaddleOCR-VL, LightOnOCR, Florence-2, Qwen3-VL | PaddleOCR-VL сохраняет макет, таблицы и формулы в Markdown. LightOnOCR отдаёт текст страницы одной моделью. Florence-2 короче и умеет рамки областей. Qwen3-VL отвечает на вопрос по странице, готовый разбор макета не пишет. |
+| Поток кадров с цеха или склада | PaddleOCR и RapidOCR | Один пайплайн: найти строку, выровнять угол, распознать. PaddleOCR учит свои данные и экспортирует. RapidOCR берёт уже лежащие ONNX из `weights/rapidocr` и стартует без Paddle. |
+| Свой распознаватель | MMOCR и PaddleOCR | MMOCR собирает backbone и голову как MMDetection. PaddleOCR даёт готовые det+rec конфиги и мультиязычные словари. |
+| Таблица | PaddleOCR-VL и Table Transformer | PaddleOCR-VL читает таблицу внутри страницы. Table Transformer отдельно размечает ряды и ячейки, если нужна структура сетки. |
 
 ## Лицензии
 | Модель | Лицензия | Коммерческое использование |
@@ -189,5 +219,7 @@ docker run -it --rm --gpus all --shm-size=8g \
 | LightOnOCR-2-1B | Apache 2.0 | ✅ Да |
 | PaddleOCR | Apache 2.0 | ✅ Да |
 | RapidOCR | Apache 2.0 | ✅ Да |
+| PaddleOCR-VL-1.8 | Apache 2.0 | ✅ Да |
 | MMOCR | Apache 2.0 | ✅ Да |
-Все четыре контейнера можно использовать в закрытых коммерческих продуктах.
+
+Все пять контейнеров можно использовать в закрытых коммерческих продуктах.

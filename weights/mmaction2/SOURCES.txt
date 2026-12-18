@@ -1,0 +1,6 @@
+# Источники весов: mmaction2
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+mmaction2/resnet50-11ad3fa6.pth	https://download.pytorch.org/models/resnet50-11ad3fa6.pth
+mmaction2/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400_20221013-860a3cd3.pth	https://download.openmmlab.com/mmaction/v1.0/recognition/videomae/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400_20221013-860a3cd3.pth

@@ -1,0 +1,5 @@
+# Источники весов: mmocr
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+mmocr/crnn_academic-a723a1c5.pth	https://download.openmmlab.com/mmocr/textrecog/crnn/crnn_academic-a723a1c5.pth

@@ -28,6 +28,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
+ENV HF_HOME=/workspace/weights/hf
+
 RUN pip install --no-cache-dir \
     torch==2.6.0 torchvision==0.21.0 \
     --index-url https://download.pytorch.org/whl/cu126
@@ -58,6 +60,13 @@ import torch
 from PIL import Image
 from transformers import pipeline
 
+def resolve_model(model_id):
+    local = os.path.join("/workspace/weights/hf", model_id)
+    if os.path.isfile(os.path.join(local, "config.json")) or os.path.isfile(os.path.join(local, "model_index.json")):
+        return local
+    return model_id
+
+
 MODELS = {
     "small": "depth-anything/Depth-Anything-V2-Small-hf",
     "base": "depth-anything/Depth-Anything-V2-Base-hf",
@@ -82,7 +91,7 @@ def main():
         f.write(f"Timestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
         f.write(f"Model: {args.size} ({MODELS[args.size]})\n")
 
-    pipe = pipeline("depth-estimation", model=MODELS[args.size], device=0)
+    pipe = pipeline("depth-estimation", model=resolve_model(MODELS[args.size]), device=0)
 
     # Собираем изображения
     if os.path.isdir(args.input):

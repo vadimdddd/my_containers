@@ -1,0 +1,5 @@
+# Источники весов: mm_grounding_dino
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+mm_grounding_dino/grounding_dino_swin-t_pretrain_obj365_goldg_20231122_132602-4ea751ce.pth	https://download.openmmlab.com/mmdetection/v3.0/mm_grounding_dino/grounding_dino_swin-t_pretrain_obj365_goldg/grounding_dino_swin-t_pretrain_obj365_goldg_20231122_132602-4ea751ce.pth

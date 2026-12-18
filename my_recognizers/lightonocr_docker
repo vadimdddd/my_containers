@@ -24,6 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
+ENV HF_HOME=/workspace/weights/hf
+
 # Установка transformers из исходников (требуется для LightOnOcrForConditionalGeneration)
 RUN pip install --no-cache-dir \
     torch==2.6.0 torchvision==0.21.0 torchaudio==2.6.0 \
@@ -55,6 +57,13 @@ COPY <<'PYTHON' /workspace/inference.py
 import os, time, argparse
 import torch
 from transformers import LightOnOcrForConditionalGeneration, LightOnOcrProcessor
+
+def resolve_model(model_id):
+    local = os.path.join("/workspace/weights/hf", model_id)
+    if os.path.isfile(os.path.join(local, "config.json")) or os.path.isfile(os.path.join(local, "model_index.json")):
+        return local
+    return model_id
+
 from PIL import Image
 
 LONGEST_EDGE = 1540
@@ -69,11 +78,11 @@ def main():
     with open(args.log, "a") as f:
         f.write(f"=== LightOnOCR Inference ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
 
-    processor = LightOnOcrProcessor.from_pretrained(BASE_MODEL_ID)
+    processor = LightOnOcrProcessor.from_pretrained(resolve_model(BASE_MODEL_ID))
     processor.tokenizer.padding_side = "left"
 
     model = LightOnOcrForConditionalGeneration.from_pretrained(
-        BASE_MODEL_ID,
+        resolve_model(BASE_MODEL_ID),
         device_map="auto",
         torch_dtype=torch.bfloat16,
     )
@@ -137,6 +146,13 @@ import os, time, argparse
 import torch
 from torch.utils.data import Dataset, DataLoader
 from transformers import LightOnOcrForConditionalGeneration, LightOnOcrProcessor
+
+def resolve_model(model_id):
+    local = os.path.join("/workspace/weights/hf", model_id)
+    if os.path.isfile(os.path.join(local, "config.json")) or os.path.isfile(os.path.join(local, "model_index.json")):
+        return local
+    return model_id
+
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 from PIL import Image
 
@@ -190,11 +206,11 @@ def main():
     with open(args.log, "a") as f:
         f.write(f"=== LightOnOCR LoRA Fine-tuning ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
 
-    processor = LightOnOcrProcessor.from_pretrained(BASE_MODEL_ID)
+    processor = LightOnOcrProcessor.from_pretrained(resolve_model(BASE_MODEL_ID))
     processor.tokenizer.padding_side = "left"
 
     model = LightOnOcrForConditionalGeneration.from_pretrained(
-        BASE_MODEL_ID,
+        resolve_model(BASE_MODEL_ID),
         device_map="auto",
         torch_dtype=torch.bfloat16,
     )

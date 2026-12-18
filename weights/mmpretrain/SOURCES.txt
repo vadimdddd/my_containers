@@ -1,0 +1,5 @@
+# Источники весов: mmpretrain
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+mmpretrain/resnet50_8xb32_in1k_20210831-ea4938fc.pth	https://download.openmmlab.com/mmclassification/v0/resnet/resnet50_8xb32_in1k_20210831-ea4938fc.pth

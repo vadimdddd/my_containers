@@ -24,6 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
+ENV HF_HOME=/workspace/weights/hf
+
 RUN pip install --no-cache-dir \
     torch==2.6.0 torchvision==0.21.0 \
     --index-url https://download.pytorch.org/whl/cu126
@@ -51,6 +53,13 @@ import os, time, argparse
 import torch
 from diffusers import DiffusionPipeline
 
+def resolve_model(model_id):
+    local = os.path.join("/workspace/weights/hf", model_id)
+    if os.path.isfile(os.path.join(local, "config.json")) or os.path.isfile(os.path.join(local, "model_index.json")):
+        return local
+    return model_id
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--prompt", required=True)
@@ -67,14 +76,14 @@ def main():
         f.write(f"Prompt: {args.prompt}\n")
 
     base = DiffusionPipeline.from_pretrained(
-        "stabilityai/stable-diffusion-xl-base-1.0",
+        resolve_model("stabilityai/stable-diffusion-xl-base-1.0"),
         torch_dtype=torch.float16,
         variant="fp16",
         use_safetensors=True,
     ).to("cuda")
 
     refiner = DiffusionPipeline.from_pretrained(
-        "stabilityai/stable-diffusion-xl-refiner-1.0",
+        resolve_model("stabilityai/stable-diffusion-xl-refiner-1.0"),
         text_encoder_2=base.text_encoder_2,
         vae=base.vae,
         torch_dtype=torch.float16,

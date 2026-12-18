@@ -1,21 +1,22 @@
 # CV Group 3: Depth, Restoration, Face, KIE, Video, Generative
-Двенадцать Docker-контейнеров для depth estimation, restoration, face recognition, KIE/layout, video understanding и генерации изображений.
+Тринадцать Docker-контейнеров для depth estimation, restoration, face recognition, KIE/layout, video understanding и генерации изображений.
 
 ## Обзор
 | # | Модель | Задача | Лицензия | Особенность |
 | --- | --- | --- | --- | --- |
-| 1 | Depth Anything V2 | Depth estimation | Apache 2.0 | SOTA 2024, 25M–335M params |
-| 2 | MiDaS | Depth estimation | MIT | Intel ISL, лёгкий |
-| 3 | Real-ESRGAN | Restoration | Apache 2.0 | Blind super-resolution |
-| 4 | MMagic | Restoration | Apache 2.0 | Полный тулкит |
-| 5 | UniFace | Face recognition | MIT | All-in-one: detection + recognition + landmarks |
-| 6 | RetinaFace | Face detection | MIT | Только детекция + landmarks |
-| 7 | LayoutParser | Layout analysis | Apache 2.0 | Структура документов |
-| 8 | Table Transformer | Table recognition | MIT | Microsoft TATR |
-| 9 | MMAction2 | Video understanding | Apache 2.0 | OpenMMLab тулкит |
-| 10 | VideoMAE | Video understanding | Apache 2.0 | Self-supervised |
-| 11 | FLUX.2 [klein] 4B | Text-to-image + editing | Apache 2.0 | Sub-second inference, 8.4 GB VRAM |
-| 12 | Stable Diffusion XL | Text-to-image | CreativeML Open RAIL++-M | Максимальная кастомизация |
+| 1 | Depth Anything V2 | Depth estimation | Apache 2.0 | Относительная глубина, 25M–335M |
+| 2 | Depth Anything 3 | Depth и поза камеры | Apache 2.0 | Только SMALL, BASE, METRIC-LARGE, MONO-LARGE |
+| 3 | MiDaS | Depth estimation | MIT | Intel ISL, лёгкий |
+| 4 | Real-ESRGAN | Restoration | Apache 2.0 | Blind super-resolution |
+| 5 | MMagic | Restoration | Apache 2.0 | Полный тулкит |
+| 6 | UniFace | Face recognition | MIT | All-in-one: detection + recognition + landmarks |
+| 7 | RetinaFace | Face detection | MIT | Только детекция + landmarks |
+| 8 | LayoutParser | Layout analysis | Apache 2.0 | Структура документов |
+| 9 | Table Transformer | Table recognition | MIT | Microsoft TATR |
+| 10 | MMAction2 | Video understanding | Apache 2.0 | OpenMMLab тулкит |
+| 11 | VideoMAE | Video understanding | Apache 2.0 | Self-supervised |
+| 12 | FLUX.2 [klein] 4B | Text-to-image + editing | Apache 2.0 | Sub-second inference, 8.4 GB VRAM |
+| 13 | Stable Diffusion XL | Text-to-image | CreativeML Open RAIL++-M | Максимальная кастомизация |
 Face Recognition: почему UniFace, а не InsightFace
 Проблема с InsightFace:
 
@@ -103,7 +104,23 @@ Docker:
 
 ```bash
 docker build -f depth_anything_docker -t depth-anything .
-docker run ... -e DEPTH_SIZE=small depth-anything python /workspace/inference.py --input /workspace/images
+docker run ... -v /path/to/weights:/workspace/weights -e DEPTH_SIZE=small depth-anything python /workspace/inference.py --input /workspace/images
+```
+
+## Depth Anything 3
+
+Лицензия: Apache 2.0 только у `DA3-SMALL`, `DA3-BASE`, `DA3METRIC-LARGE` и `DA3MONO-LARGE`. Веса Large, Giant, Nested и сборки 1.1 этих крупных моделей имеют CC BY-NC 4.0, контейнер их не принимает.
+
+`DA3-SMALL` и `DA3-BASE` считают относительную глубину и позу камеры. `MODE=multiview` подаёт все кадры папки как один набор видов. `DA3MONO-LARGE` заточен под относительную глубину одного кадра и небо. `DA3METRIC-LARGE` даёт каноническую метрическую глубину. Метры: `depth * (focal / 300)`. Focal берётся из `FOCAL` или из предсказанных intrinsics, файл `*_meters.npy`.
+
+```bash
+docker build -f da3_docker -t da3 .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  -e MODEL_ID=depth-anything/DA3-SMALL \
+  da3
 ```
 
 ## MiDaS
@@ -121,7 +138,7 @@ Docker:
 
 ```bash
 docker build -f midas_docker -t midas .
-docker run ... -e DEPTH_SIZE=tiny midas python /workspace/inference.py --input /workspace/images
+docker run ... -v /path/to/weights:/workspace/weights -e DEPTH_SIZE=tiny midas python /workspace/inference.py --input /workspace/images
 ```
 
 ## Real-ESRGAN
@@ -169,7 +186,7 @@ Docker:
 
 ```bash
 docker build -f table_transformer_docker -t table-transformer .
-docker run ... table-transformer python /workspace/inference.py --input /workspace/images
+docker run ... -v /path/to/weights:/workspace/weights table-transformer python /workspace/inference.py --input /workspace/images
 ```
 
 ## MMAction2
@@ -220,6 +237,7 @@ docker build -f flux_docker -t flux-klein .
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
+    -v $(pwd)/../weights:/workspace/weights \
     flux-klein python /workspace/generate.py \
         --prompt "Industrial steel surface with defect, macro photography" \
         --steps 4 --guidance 1.0 \
@@ -229,6 +247,7 @@ docker run -it --rm --gpus all --shm-size=8g \
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/images:/workspace/images \
     -v $(pwd)/runs:/workspace/runs \
+    -v $(pwd)/../weights:/workspace/weights \
     flux-klein python /workspace/edit.py \
         --prompt "Remove the defect, restore clean metal surface" \
         --image /workspace/images/defect.jpg
@@ -256,6 +275,7 @@ docker build -f stable_diffusion_docker -t sdxl .
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
+    -v $(pwd)/../weights:/workspace/weights \
     sdxl python /workspace/generate.py \
         --prompt "Industrial defect on steel surface, macro, high detail" \
         --steps 40 \
@@ -274,8 +294,10 @@ Community-модели (fine-tunes под конкретные домены).
 ## Какую модель выбирать
 | Задача | Рекомендация |
 | --- | --- |
-| Depth: SOTA качество | Depth Anything V2 Large |
-| Depth: real-time | Depth Anything V2 Small |
+| Depth: один кадр, относительная карта | Depth Anything 3 MONO-LARGE или Depth Anything V2 Large |
+| Depth: скорость | Depth Anything 3 SMALL или Depth Anything V2 Small |
+| Depth: несколько кадров и поза камеры | Depth Anything 3 SMALL или BASE, `MODE=multiview` |
+| Depth: метры | Depth Anything 3 METRIC-LARGE; у V2 есть отдельные indoor/outdoor чекпоинты |
 | Depth: минимум VRAM | MiDaS tiny |
 | Restoration: real-world | Real-ESRGAN |
 | Restoration: полный тулкит | MMagic |
@@ -291,10 +313,23 @@ Community-модели (fine-tunes под конкретные домены).
 | Image editing | FLUX.2 [klein] 4B |
 | Аугментация через генерацию | FLUX.2 [klein] 4B или SDXL |
 
+### Если подходят несколько
+| Задача | Контейнеры | Чем отличаются |
+| --- | --- | --- |
+| Относительная глубина одного кадра | DA3 MONO-LARGE, DA3 SMALL, Depth Anything V2, MiDaS | MONO-LARGE даёт более ровную геометрию одного кадра и отдельно помечает небо. DA3 SMALL быстрее и умеет позу. V2 Large резче на краях среди чекпоинтов V2. MiDaS tiny берут, когда памяти мало. |
+| Несколько видов одной сцены | DA3 SMALL и DA3 BASE | Оба оценивают глубину вместе с позой камеры. BASE чуть крупнее SMALL. METRIC и MONO для набора видов не предназначены. |
+| Глубина в метрах | DA3 METRIC-LARGE и Depth Anything V2 Metric | DA3 переводит каноническую глубину в метры через focal/300. У V2 indoor-чекпоинт обучен до 20 м, outdoor — до 80 м, без фокусного расстояния. |
+| Почистить кадр | Real-ESRGAN и MMagic | Real-ESRGAN — один готовый blind super-resolution. MMagic нужен, когда кроме ESRGAN требуются другие реставраторы, в том числе видео BasicVSR. |
+| Лицо | UniFace и RetinaFace | UniFace находит лицо, узнаёт человека и ставит точки. RetinaFace только находит лицо и 5 точек. |
+| Страница документа | LayoutParser, Table Transformer, PaddleOCR-VL | LayoutParser делит страницу на текст, таблицу и рисунок. Table Transformer размечает ячейки. PaddleOCR-VL читает страницу целиком в Markdown. |
+| Ролик | MMAction2 и VideoMAE | MMAction2 — готовые конфиги классификации действия. VideoMAE даёт self-supervised признаки, если меток мало. |
+| Картинка по тексту | FLUX.2 klein 4B и SDXL | FLUX.2 быстрее и умеет правку кадра, лицензия Apache 2.0. SDXL тяжелее, зато больше готовых адаптеров и ControlNet. Лицензия SDXL — CreativeML Open RAIL++-M. |
+
 Лицензии (сводка)
 | Модель | Лицензия | Коммерческое использование |
 | --- | --- | --- |
 | Depth Anything V2 | Apache 2.0 | ✅ Да |
+| Depth Anything 3, четыре чекпоинта Apache | Apache 2.0 | ✅ Да |
 | MiDaS | MIT | ✅ Да |
 | Real-ESRGAN | Apache 2.0 | ✅ Да |
 | MMagic | Apache 2.0 | ✅ Да |

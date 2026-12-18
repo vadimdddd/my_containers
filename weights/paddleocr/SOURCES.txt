@@ -1,0 +1,12 @@
+# Источники весов: paddleocr
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+paddleocr/ch_PP-OCRv4_det_infer.tar	https://paddleocr.bj.bcebos.com/PP-OCRv4/chinese/ch_PP-OCRv4_det_infer.tar
+paddleocr/ch_PP-OCRv4_rec_infer.tar	https://paddleocr.bj.bcebos.com/PP-OCRv4/chinese/ch_PP-OCRv4_rec_infer.tar
+paddleocr/ch_ppocr_mobile_v2.0_cls_infer.tar	https://paddleocr.bj.bcebos.com/dygraph_v2.0/ch/ch_ppocr_mobile_v2.0_cls_infer.tar
+paddleocr/train/det_r50_vd_db_v2.0_train.tar	https://paddleocr.bj.bcebos.com/dygraph_v2.0/en/det_r50_vd_db_v2.0_train.tar
+paddleocr/train/ResNet50_vd_ssld_pretrained.pdparams	https://paddle-imagenet-models-name.bj.bcebos.com/dygraph/legendary_models/ResNet50_vd_ssld_pretrained.pdparams
+paddleocr/train/ch_ppocr_mobile_v2.0_rec_train.tar	https://paddleocr.bj.bcebos.com/dygraph_v2.0/ch/ch_ppocr_mobile_v2.0_rec_train.tar
+paddleocr/train/ch_ppocr_server_v2.0_det_train.tar	https://paddleocr.bj.bcebos.com/dygraph_v2.0/ch/ch_ppocr_server_v2.0_det_train.tar
+paddleocr/train/ch_ppocr_server_v2.0_rec_train.tar	https://paddleocr.bj.bcebos.com/dygraph_v2.0/ch/ch_ppocr_server_v2.0_rec_train.tar

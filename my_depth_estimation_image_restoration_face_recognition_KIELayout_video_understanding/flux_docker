@@ -25,6 +25,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
+ENV HF_HOME=/workspace/weights/hf
+
 RUN pip install --no-cache-dir \
     torch==2.6.0 torchvision==0.21.0 \
     --index-url https://download.pytorch.org/whl/cu126
@@ -54,6 +56,13 @@ import os, time, argparse
 import torch
 from diffusers import Flux2KleinPipeline
 
+def resolve_model(model_id):
+    local = os.path.join("/workspace/weights/hf", model_id)
+    if os.path.isfile(os.path.join(local, "config.json")) or os.path.isfile(os.path.join(local, "model_index.json")):
+        return local
+    return model_id
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--prompt", required=True)
@@ -74,7 +83,7 @@ def main():
         f.write(f"Steps: {args.steps}, Guidance: {args.guidance}\n")
 
     pipe = Flux2KleinPipeline.from_pretrained(
-        "black-forest-labs/FLUX.2-klein-4B",
+        resolve_model("black-forest-labs/FLUX.2-klein-4B"),
         torch_dtype=torch.bfloat16,
     )
     pipe.enable_model_cpu_offload()
@@ -111,7 +120,14 @@ FLUX.2 [klein] 4B image editing.
 import os, time, argparse
 import torch
 from diffusers import Flux2KleinPipeline
+
 from PIL import Image
+
+def resolve_model(model_id):
+    local = os.path.join("/workspace/weights/hf", model_id)
+    if os.path.isfile(os.path.join(local, "config.json")) or os.path.isfile(os.path.join(local, "model_index.json")):
+        return local
+    return model_id
 
 def main():
     p = argparse.ArgumentParser()
@@ -128,7 +144,7 @@ def main():
         f.write(f"Input: {args.image}\n")
 
     pipe = Flux2KleinPipeline.from_pretrained(
-        "black-forest-labs/FLUX.2-klein-4B",
+        resolve_model("black-forest-labs/FLUX.2-klein-4B"),
         torch_dtype=torch.bfloat16,
     )
     pipe.enable_model_cpu_offload()

@@ -1,0 +1,7 @@
+# Источники весов: retinaface
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+retinaface/retinaface_mv1_0.25.pth	https://github.com/yakhyo/retinaface-pytorch/releases/download/v0.0.1/retinaface_mv1_0.25.pth
+retinaface/retinaface_mv1.pth	https://github.com/yakhyo/retinaface-pytorch/releases/download/v0.0.1/retinaface_mv1.pth
+retinaface/retinaface_r34.pth	https://github.com/yakhyo/retinaface-pytorch/releases/download/v0.0.1/retinaface_r34.pth

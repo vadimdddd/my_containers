@@ -1,0 +1,8 @@
+# Источники весов: mmdet
+# Файлы лежат локально и в git не входят. Скачать можно по ссылке справа.
+# путь_относительно_weights/  URL
+
+mmdet/cascade_rcnn_r50_fpn_1x_coco_20200316-3dc56deb.pth	https://download.openmmlab.com/mmdetection/v2.0/cascade_rcnn/cascade_rcnn_r50_fpn_1x_coco/cascade_rcnn_r50_fpn_1x_coco_20200316-3dc56deb.pth
+mmdet/faster_rcnn_r50_fpn_1x_coco_20200130-047c8118.pth	https://download.openmmlab.com/mmdetection/v2.0/faster_rcnn/faster_rcnn_r50_fpn_1x_coco/faster_rcnn_r50_fpn_1x_coco_20200130-047c8118.pth
+mmdet/dh_faster_rcnn_r50_fpn_1x_coco_20200130-586b67df.pth	https://download.openmmlab.com/mmdetection/v2.0/double_heads/dh_faster_rcnn_r50_fpn_1x_coco/dh_faster_rcnn_r50_fpn_1x_coco_20200130-586b67df.pth
+mmdet/yolox_s_8x8_300e_coco_20211121_095711-4592a793.pth	https://download.openmmlab.com/mmdetection/v2.0/yolox/yolox_s_8x8_300e_coco/yolox_s_8x8_300e_coco_20211121_095711-4592a793.pth
