@@ -59,9 +59,9 @@ Docker:
 ```bash
 docker build -f mmpose_docker -t mmpose .
 docker run ... -e NUM_KEYPOINTS=17 -e CONFIG=configs/body/2d_kpt_sview_rgb_img/topdown_heatmap/coco/hrnet_w32_coco_256x192.py mmpose
+```
 
 Контейнер закреплён на MMPose v0.29.0. Стартовый конфиг: `configs/body/2d_kpt_sview_rgb_img/topdown_heatmap/coco/hrnet_w32_coco_256x192.py`. Если смонтирован `weights/mmpose`, обучение берёт локальный HRNet. `LOAD_FROM=none` отключает это.
-```
 Когда выбирать: если нужна модульность и поддержка разных keypoint конфигураций.
 
 ## RTMPose
@@ -82,9 +82,9 @@ Docker:
 ```bash
 docker build -f rtmpose_docker -t rtmpose .
 docker run ... rtmpose python /workspace/inference.py --video input.mp4
-
-Инференс идёт через rtmlib и уже скачанные ONNX. Обучение закреплено на MMPose v1.3.2, конфиг `configs/body_2d_keypoint/rtmpose/coco/rtmpose-s_8xb256-420e_coco-256x192.py`. Стартового `.pth` для RTMPose на диске нет: путь можно передать в `LOAD_FROM`.
 ```
+
+Инференс идёт через rtmlib и уже скачанные ONNX. Обучение закреплено на MMPose v1.3.2, конфиг `configs/body_2d_keypoint/rtmpose/coco/rtmpose-s_8xb256-420e_coco-256x192.py`. Если смонтирован `weights/rtmpose`, обучение берёт локальный `rtmpose-s_simcc-coco_pt-aic-coco_420e-256x192-8edcf0d7_20230127.pth`. `LOAD_FROM=none` отключает это.
 Когда выбирать: real-time pose, edge deployment.
 
 ## MMPose Keypoint (custom)

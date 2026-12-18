@@ -2,7 +2,7 @@
 # rtmpose_docker
 # RTMPose training uses MMPose v1.3.2. Inference stays on rtmlib ONNX.
 # Apache 2.0. Stack: PyTorch 2.1.0, CUDA 12.1, mmcv 2.1.0, mmdet 3.2.0.
-# The RTMPose .pth starter was not downloaded. LOAD_FROM can point at a file.
+# Starter checkpoint: rtmpose-s_simcc-coco_pt-aic-coco_420e-256x192.
 # =============================================================================
 
 FROM pytorch/pytorch:2.1.0-cuda12.1-cudnn8-devel
@@ -159,13 +159,17 @@ echo "=== RTMPose Training ==="
 CONFIG_TO_USE=${CONFIG:-configs/body_2d_keypoint/rtmpose/coco/rtmpose-s_8xb256-420e_coco-256x192.py}
 echo "Config: $CONFIG_TO_USE"
 CFG_ARGS=()
-if [ "${LOAD_FROM:-}" = "none" ]; then
-    echo "load_from: none"
-elif [ -n "${LOAD_FROM:-}" ]; then
-    echo "load_from: $LOAD_FROM"
-    CFG_ARGS=(--cfg-options "load_from=${LOAD_FROM}")
+LOAD_PATH="${LOAD_FROM:-}"
+if [ "$LOAD_PATH" = "none" ]; then
+    LOAD_PATH=""
+elif [ -z "$LOAD_PATH" ] && [ -f /workspace/weights/rtmpose/rtmpose-s_simcc-coco_pt-aic-coco_420e-256x192-8edcf0d7_20230127.pth ]; then
+    LOAD_PATH=/workspace/weights/rtmpose/rtmpose-s_simcc-coco_pt-aic-coco_420e-256x192-8edcf0d7_20230127.pth
+fi
+if [ -n "$LOAD_PATH" ]; then
+    echo "load_from: $LOAD_PATH"
+    CFG_ARGS=(--cfg-options "load_from=${LOAD_PATH}")
 else
-    echo "load_from: none, RTMPose starter checkpoint is not on disk"
+    echo "load_from: none"
 fi
 cd /workspace/mmpose
 python tools/train.py ${CONFIG_TO_USE} --work-dir /workspace/work_dirs/${RUN_NAME:-rtmpose} "${CFG_ARGS[@]}"

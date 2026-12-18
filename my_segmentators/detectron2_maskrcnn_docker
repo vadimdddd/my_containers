@@ -1,13 +1,13 @@
 # =============================================================================
 # detectron2_maskrcnn_docker.dockerfile
-# Detectron2 Mask R-CNN (Apache 2.0) ó instance segmentation.
+# Detectron2 Mask R-CNN (Apache 2.0) ‚Äî instance segmentation.
 #
-# Œ“À»◊»≈ Œ“ SEMANTIC:
-#   Instance segmentation ‡ÁÎË˜‡ÂÚ ÓÚ‰ÂÎ¸Ì˚Â ˝ÍÁÂÏÔÎˇ˚ Ó·˙ÂÍÚÓ‚.
-#   ‘ÓÏ‡Ú ‰‡ÌÌ˚ı: COCO Ò ÔÓÎË„ÓÌ‡ÏË (segmentation).
-#   ÃÂÚËÍ‡: mask AP (ÌÂ mIoU).
+# –û–¢–õ–ò–ß–ò–ï –û–¢ SEMANTIC:
+#   Instance segmentation —Ä–∞–∑–ª–∏—á–∞–µ—Ç –æ—Ç–¥–µ–ª—å–Ω—ã–µ —ç–∫–∑–µ–º–ø–ª—è—Ä—ã –æ–±—ä–µ–∫—Ç–æ–≤.
+#   –§–æ—Ä–º–∞—Ç –¥–∞–Ω–Ω—ã—Ö: COCO —Å –ø–æ–ª–∏–≥–æ–Ω–∞–º–∏ (segmentation).
+#   –ú–µ—Ç—Ä–∏–∫–∞: mask AP (–Ω–µ mIoU).
 #
-# —Œ¬Ã≈—“»ÃŒ—“‹ ¬≈–—»…:
+# –°–û–í–ú–ï–°–¢–ò–ú–û–°–¢–¨ –í–ï–†–°–ò–ô:
 #   Detectron2 v0.6 + torch 1.10.0 + cu113.
 # =============================================================================
 
@@ -32,12 +32,119 @@ RUN pip install --no-cache-dir \
 
 RUN mkdir -p /workspace/datasets /workspace/output /workspace/logs /workspace/logs/plots
 
-#  ÓÌ‚ÂÚ‡ˆËˇ LabelMe > COCO Ò ÔÓÎË„ÓÌ‡ÏË
+# –ö–æ–Ω–≤–µ—Ä—Ç–∞—Ü–∏—è LabelMe > COCO —Å –ø–æ–ª–∏–≥–æ–Ω–∞–º–∏
 COPY <<'PYTHON' /workspace/00_convert.py
-# ... (‡‰‡ÔÚ‡ˆËˇ: ‚ÏÂÒÚÓ bbox ÔË¯ÂÏ segmentation ‚ COCO)
+"""LabelMe polygons to COCO instance annotations."""
+import json
+import os
+import shutil
+from pathlib import Path
+
+from sklearn.model_selection import train_test_split
+
+DATASETS_DIR = Path(os.environ.get("DATASETS_DIR", "/workspace/datasets"))
+COCO_DIR = Path(os.environ.get("COCO_DIR", "/workspace/datasets/coco"))
+OBJ_NAMES_FILE = os.environ.get("OBJ_NAMES_FILE", "obj.names")
+SPLIT_SIZE = float(os.environ.get("SPLIT_SIZE", "0.2"))
+RANDOM_STATE = int(os.environ.get("RANDOM_STATE", "42"))
+
+
+def load_labels():
+    candidates = [DATASETS_DIR / OBJ_NAMES_FILE]
+    candidates.extend(DATASETS_DIR.rglob(OBJ_NAMES_FILE))
+    for path in candidates:
+        if path.is_file():
+            return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    raise SystemExit("obj.names not found in " + str(DATASETS_DIR))
+
+
+def polygon_area(points):
+    area = 0.0
+    for i, (x1, y1) in enumerate(points):
+        x2, y2 = points[(i + 1) % len(points)]
+        area += x1 * y2 - x2 * y1
+    return abs(area) / 2.0
+
+
+def collect_json():
+    found = []
+    for path in sorted(DATASETS_DIR.rglob("*.json")):
+        if "coco" in path.parts:
+            continue
+        found.append(path)
+    return found
+
+
+def write_split(json_files, labels, split):
+    out = COCO_DIR / split
+    out.mkdir(parents=True, exist_ok=True)
+    images, annotations = [], []
+    ann_id = 1
+    for img_id, json_path in enumerate(json_files, start=1):
+        image_path = json_path.with_suffix(".jpg")
+        if not image_path.is_file():
+            image_path = json_path.with_suffix(".png")
+        if not image_path.is_file():
+            continue
+        dest = out / image_path.name
+        shutil.copy2(image_path, dest)
+        data = json.loads(json_path.read_text(encoding="utf-8"))
+        width = int(data.get("imageWidth") or 0)
+        height = int(data.get("imageHeight") or 0)
+        images.append({
+            "id": img_id,
+            "file_name": dest.name,
+            "width": width,
+            "height": height,
+        })
+        for shape in data.get("shapes", []):
+            label = shape.get("label")
+            if label not in labels:
+                continue
+            points = shape.get("points") or []
+            if len(points) < 3:
+                continue
+            flat = [float(v) for pt in points for v in pt[:2]]
+            xs = flat[0::2]
+            ys = flat[1::2]
+            x_min, y_min = min(xs), min(ys)
+            bw, bh = max(xs) - x_min, max(ys) - y_min
+            annotations.append({
+                "id": ann_id,
+                "image_id": img_id,
+                "category_id": labels.index(label) + 1,
+                "segmentation": [flat],
+                "bbox": [x_min, y_min, bw, bh],
+                "area": polygon_area([(xs[i], ys[i]) for i in range(len(xs))]),
+                "iscrowd": 0,
+            })
+            ann_id += 1
+    payload = {
+        "images": images,
+        "annotations": annotations,
+        "categories": [{"id": i + 1, "name": name} for i, name in enumerate(labels)],
+    }
+    (out / "_annotations.coco.json").write_text(json.dumps(payload), encoding="utf-8")
+    print(split, "images", len(images), "annotations", len(annotations))
+
+
+def main():
+    labels = load_labels()
+    files = collect_json()
+    if not files:
+        raise SystemExit("no LabelMe json in " + str(DATASETS_DIR))
+    if len(files) == 1:
+        train_files, val_files = files, files
+    else:
+        train_files, val_files = train_test_split(files, test_size=SPLIT_SIZE, random_state=RANDOM_STATE)
+    write_split(train_files, labels, "train")
+    write_split(val_files, labels, "valid")
+
+
+if __name__ == "__main__":
+    main()
 PYTHON
 
-# “ÂÌËÓ‚Í‡ Mask R-CNN
 COPY <<'PYTHON' /workspace/01_train.py
 import os, time
 from detectron2.engine import DefaultTrainer
@@ -57,7 +164,8 @@ cfg.merge_from_file(model_zoo.get_config_file("COCO-InstanceSegmentation/mask_rc
 cfg.DATASETS.TRAIN = ("mydata_train",)
 cfg.DATASETS.TEST = ("mydata_valid",)
 cfg.DATALOADER.NUM_WORKERS = 2
-cfg.MODEL.WEIGHTS = model_zoo.get_checkpoint_url("COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml")
+local_weights = "/workspace/weights/detectron2/mask_rcnn_R_50_FPN_3x/model_final_f10217.pkl"
+cfg.MODEL.WEIGHTS = local_weights if os.path.isfile(local_weights) else model_zoo.get_checkpoint_url("COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml")
 cfg.SOLVER.IMS_PER_BATCH = int(os.environ.get("BATCH", "2"))
 cfg.SOLVER.BASE_LR = 0.00025
 cfg.SOLVER.MAX_ITER = int(os.environ.get("MAX_ITER", "30000"))
@@ -70,4 +178,12 @@ trainer.resume_or_load(resume=False)
 trainer.train()
 PYTHON
 
-ENTRYPOINT ["/bin/bash"]
+COPY <<'SHELL' /workspace/pipeline.sh
+#!/bin/bash
+set -e
+python /workspace/00_convert.py
+python /workspace/01_train.py
+SHELL
+RUN chmod +x /workspace/pipeline.sh
+
+ENTRYPOINT ["/workspace/pipeline.sh"]

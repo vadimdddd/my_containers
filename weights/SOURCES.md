@@ -33,7 +33,7 @@ huggingface-cli download Qwen/Qwen3-VL-2B-Instruct --local-dir weights/hf/Qwen/Q
 | `real_esrgan/` | 1 | [`real_esrgan/SOURCES.txt`](real_esrgan/SOURCES.txt) |
 | `retinaface/` | 3 | [`retinaface/SOURCES.txt`](retinaface/SOURCES.txt) |
 | `rfdetr/` | 11 | [`rfdetr/SOURCES.txt`](rfdetr/SOURCES.txt) |
-| `rtmpose/` | 2 | [`rtmpose/SOURCES.txt`](rtmpose/SOURCES.txt) |
+| `rtmpose/` | 3 | [`rtmpose/SOURCES.txt`](rtmpose/SOURCES.txt) |
 | `torchvision/` | 3 | [`torchvision/SOURCES.txt`](torchvision/SOURCES.txt) |
 | `uniface/` | 2 | [`uniface/SOURCES.txt`](uniface/SOURCES.txt) |
 | `yolov9/` | 2 | [`yolov9/SOURCES.txt`](yolov9/SOURCES.txt) |
