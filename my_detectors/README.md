@@ -852,7 +852,7 @@ main() — обход тестового набора, сбор results, COCOeva
 
 | График | Что показывает | Источник данных |
 | --- | --- | --- |
-| 01_training_curves.png | Loss, mAP, P, R по эпохам | results.csv (YOLO) / лог тренировки |
+| 01_training_curves.png | Loss, mAP и recall по эпохам | логи Lightning / TensorBoard YOLOv9, иначе лог тренировки |
 | 02_pr_curves.png | PR-кривые, AUC-PR = AP | pycocotools COCOeval |
 | 03_confusion_matrix.png | Какие классы путаются | supervision |
 | 04_confidence_profile.png | P/R/F1 vs confidence threshold | Ручной расчёт |

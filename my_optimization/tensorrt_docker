@@ -189,4 +189,84 @@ if __name__ == "__main__":
     main()
 PYTHON
 
-ENTRYPOINT ["/bin/bash"]
+COPY <<'SHELL' /workspace/pipeline.sh
+#!/bin/bash
+set -e
+
+mkdir -p /workspace/onnx /workspace/runs /workspace/logs
+
+MODE=${MODE:-all}
+PRECISION=${PRECISION:-fp16}
+WORKSPACE_MB=${WORKSPACE:-4096}
+SHAPE=${SHAPE:-1,3,640,640}
+
+find_onnx() {
+    if [ -n "${ONNX_PATH:-}" ]; then
+        if [ -f "${ONNX_PATH}" ]; then
+            echo "${ONNX_PATH}"
+            return 0
+        fi
+        echo "ONNX not found: ${ONNX_PATH}" >&2
+        return 1
+    fi
+    if [ -f /workspace/onnx/model.onnx ]; then
+        echo /workspace/onnx/model.onnx
+        return 0
+    fi
+    found=$(find /workspace/onnx -maxdepth 2 -type f -name "*.onnx" | sort | head -n 1)
+    if [ -n "${found}" ]; then
+        echo "${found}"
+        return 0
+    fi
+    echo "No ONNX file in /workspace/onnx. Mount the folder or set ONNX_PATH." >&2
+    return 1
+}
+
+ONNX_FILE=$(find_onnx)
+STEM=$(basename "${ONNX_FILE}" .onnx)
+ENGINE_FILE=${ENGINE_PATH:-/workspace/runs/${STEM}.engine}
+
+echo "TensorRT mode: ${MODE}"
+echo "ONNX: ${ONNX_FILE}"
+echo "Engine: ${ENGINE_FILE}"
+echo "Precision: ${PRECISION}"
+
+build_engine() {
+    python /workspace/build_engine.py \
+        --onnx "${ONNX_FILE}" \
+        --engine "${ENGINE_FILE}" \
+        --precision "${PRECISION}" \
+        --workspace "${WORKSPACE_MB}"
+}
+
+run_benchmark() {
+    if [ ! -f "${ENGINE_FILE}" ]; then
+        echo "Engine not found: ${ENGINE_FILE}" >&2
+        exit 1
+    fi
+    python /workspace/benchmark.py \
+        --engine "${ENGINE_FILE}" \
+        --onnx "${ONNX_FILE}" \
+        --shape "${SHAPE}"
+}
+
+case "${MODE}" in
+    build)
+        build_engine
+        ;;
+    benchmark)
+        run_benchmark
+        ;;
+    all)
+        build_engine
+        run_benchmark
+        ;;
+    *)
+        echo "Unknown MODE=${MODE}. Use all, build, or benchmark." >&2
+        exit 1
+        ;;
+esac
+SHELL
+RUN chmod +x /workspace/pipeline.sh
+
+ENTRYPOINT ["/workspace/pipeline.sh"]

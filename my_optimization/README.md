@@ -66,25 +66,32 @@ ONNX 1.15+.
 ```bash
 docker build -f tensorrt_docker -t tensorrt-opt .
 
-# Сборка engine (FP16)
+# По умолчанию контейнер сам находит ONNX, собирает engine FP16 и сравнивает latency
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/onnx:/workspace/onnx \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
-    tensorrt-opt python /workspace/build_engine.py \
-        --onnx /workspace/onnx/model.onnx \
-        --engine /workspace/runs/model.engine \
-        --precision fp16
+    tensorrt-opt
 
-# Бенчмарк
+# Только сборка engine
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/onnx:/workspace/onnx \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
-    tensorrt-opt python /workspace/benchmark.py \
-        --engine /workspace/runs/model.engine \
-        --onnx /workspace/onnx/model.onnx
+    -e MODE=build \
+    -e PRECISION=fp16 \
+    tensorrt-opt
+
+# Только бенчмарк уже собранного engine
+docker run -it --rm --gpus all --shm-size=8g \
+    -v $(pwd)/onnx:/workspace/onnx \
+    -v $(pwd)/runs:/workspace/runs \
+    -v $(pwd)/logs:/workspace/logs \
+    -e MODE=benchmark \
+    tensorrt-opt
 ```
+
+Если в `onnx/` лежит не `model.onnx`, контейнер берёт первый найденный `.onnx`. Явный путь задаётся через `ONNX_PATH`.
 
 ### Режимы точности
 | Режим | Точность | Скорость | Когда использовать |
@@ -97,21 +104,14 @@ docker run -it --rm --gpus all --shm-size=8g \
 INT8 требует calibration dataset — репрезентативная выборка изображений (100–500 штук), на которой TensorRT калибрует диапазоны активаций. Без калибровки INT8 даст плохие результаты.
 
 ### Переменные окружения
-build_engine.py
 | Переменная | Обязательна | Дефолт | Описание |
 | --- | --- | --- | --- |
-| --onnx | да | — | Путь к входному ONNX |
-| --engine | нет | /workspace/runs/model.engine | Куда сохранить engine |
-| --precision | нет | fp16 | fp32 / fp16 / int8 |
-| --workspace | нет | 4096 | Workspace в MB (для оптимизации) |
-| --log | нет | /workspace/logs/tensorrt.log | Лог сборки |
-benchmark.py
-| Переменная | Обязательна | Дефолт | Описание |
-| --- | --- | --- | --- |
-| --engine | да | — | Путь к engine |
-| --onnx | да | — | Путь к ONNX (для сравнения) |
-| --shape | нет | 1,3,640,640 | Input shape для бенчмарка |
-| --log | нет | /workspace/logs/benchmark.log | Лог бенчмарка |
+| MODE | нет | all | `all` собирает engine и гоняет бенчмарк, `build` только сборка, `benchmark` только сравнение |
+| ONNX_PATH | нет | `/workspace/onnx/model.onnx` или первый `.onnx` в `onnx/` | Входной ONNX |
+| ENGINE_PATH | нет | `/workspace/runs/<имя>.engine` | Куда сохранить engine |
+| PRECISION | нет | fp16 | fp32 / fp16 / int8 |
+| WORKSPACE | нет | 4096 | Workspace в MB |
+| SHAPE | нет | 1,3,640,640 | Input shape для бенчмарка |
 
 ## Что на выходе
 
@@ -157,7 +157,7 @@ Engine built, but inference gives wrong results
 Несовместимость версий TensorRT. Решение: убедись, что версия TensorRT на машине сборки engine совпадает с версией на машине инференса.
 
 CUDA out of memory при сборке engine
-Уменьши --workspace (например, до 2048 MB). Большой workspace нужен для сложных моделей, но не всегда обязателен.
+Уменьши WORKSPACE (например, до 2048 MB). Большой workspace нужен для сложных моделей, но не всегда обязателен.
 
 INT8 calibration failed
 Нет calibration dataset или он нерепрезентативен. Решение: подготовь 100–500 изображений, покрывающих все классы и условия съёмки.

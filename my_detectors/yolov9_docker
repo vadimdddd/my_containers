@@ -42,7 +42,7 @@ RUN git clone https://github.com/MultimediaTechLab/YOLO.git . \
     && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir \
         einops faster-coco-eval hydra-core lightning loguru rich wandb \
-        torchmetrics omegaconf pyyaml
+        torchmetrics omegaconf pyyaml tensorboard
 
 # -----------------------------------------------------------------------------
 # ДОПОЛНИТЕЛЬНЫЕ ЗАВИСИМОСТИ ДЛЯ ТЕСТА, ЭКСПОРТА И ГРАФИКОВ
@@ -281,6 +281,7 @@ python yolo/lazy.py \
     name=${RUN_NAME:-yolov9-custom} \
     out_path=/workspace/runs \
     use_wandb=False \
+    use_tensorboard=True \
     task.epoch=${EPOCHS:-300} \
     task.data.batch_size=${BATCH:-4} \
     cpu_num=${WORKERS:-4} \
@@ -567,44 +568,99 @@ PLOTS_DIR = "/workspace/logs/plots"
 os.makedirs(PLOTS_DIR, exist_ok=True)
 
 
-def plot_training_curves(results_csv):
-    if not Path(results_csv).exists():
-        print(f"[SKIP] {results_csv} not found")
-        return
-    rows = []
-    with open(results_csv) as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            rows.append({k.strip(): v for k, v in row.items()})
-    if not rows:
-        return
-    epochs = [int(r.get("epoch", i)) for i, r in enumerate(rows)]
+def _event_dirs(run_dir):
+    root = Path(run_dir)
+    if not root.exists():
+        return []
+    found = []
+    for event_file in sorted(root.rglob("events.out.tfevents*")):
+        folder = event_file.parent
+        if folder not in found:
+            found.append(folder)
+    return found
 
-    def get(col):
-        try:
-            return [float(r.get(col, 0)) for r in rows]
-        except (ValueError, TypeError):
-            return None
 
+def load_lightning_metrics(run_dir):
+    folders = _event_dirs(run_dir)
+    if not folders:
+        print(f"[SKIP] no TensorBoard events under {run_dir}")
+        return {}
+    try:
+        from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+    except ImportError:
+        print("[SKIP] tensorboard is not installed")
+        return {}
+    merged = {}
+    for folder in folders:
+        accumulator = EventAccumulator(str(folder), size_guidance={"scalars": 0})
+        accumulator.Reload()
+        for tag in accumulator.Tags().get("scalars", []):
+            merged.setdefault(tag, [])
+            merged[tag].extend((item.step, float(item.value)) for item in accumulator.Scalars(tag))
+    cleaned = {}
+    for tag, points in merged.items():
+        by_step = {}
+        for step, value in points:
+            by_step[step] = value
+        cleaned[tag] = sorted(by_step.items())
+    return cleaned
+
+
+def pick_series(metrics, names):
+    for name in names:
+        for candidate in (name + "_epoch", name):
+            series = metrics.get(candidate)
+            if series:
+                return candidate, series
+    return None, None
+
+
+def series_epochs(series):
+    steps = [step for step, _ in series]
+    values = [value for _, value in series]
+    if steps and min(steps) in (0, 1) and max(steps) - min(steps) + 1 == len(steps):
+        return steps, values
+    return list(range(len(values))), values
+
+
+def write_metrics_csv(metrics):
+    out = Path(PLOTS_DIR) / "lightning_metrics.csv"
+    tags = sorted(metrics)
+    steps = sorted({step for series in metrics.values() for step, _ in series})
+    lookup = {tag: dict(series) for tag, series in metrics.items()}
+    with open(out, "w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["step", *tags])
+        for step in steps:
+            writer.writerow([step, *[lookup[tag].get(step, "") for tag in tags]])
+    print(f"[OK] {out}")
+
+
+def plot_training_curves(run_dir):
+    metrics = load_lightning_metrics(run_dir)
+    if not metrics:
+        return
+    write_metrics_csv(metrics)
     fig, axes = plt.subplots(2, 3, figsize=(18, 10))
     fig.suptitle("YOLOv9 Training Curves", fontsize=16, fontweight="bold")
     plots = [
-        ("train/box_loss", "Train Box Loss", "#E74C3C"),
-        ("train/cls_loss", "Train Cls Loss", "#E67E22"),
-        ("val/box_loss", "Val Box Loss", "#F39C12"),
-        ("metrics/mAP50", "Val mAP@0.5", "#2ECC71"),
-        ("metrics/mAP50-95", "Val mAP@0.5:0.95", "#27AE60"),
-        ("metrics/precision", "Val Precision", "#3498DB"),
+        (["Loss/BoxLoss"], "Train Box Loss", "#E74C3C"),
+        (["Loss/BCELoss"], "Train Cls Loss", "#E67E22"),
+        (["Loss/DFLLoss"], "Train DFL Loss", "#F39C12"),
+        (["map_50", "PyCOCO/AP @ .5"], "Val mAP@0.5", "#2ECC71"),
+        (["map", "PyCOCO/AP @ .5:.95"], "Val mAP@0.5:0.95", "#27AE60"),
+        (["mar_100"], "Val Recall@100", "#3498DB"),
     ]
-    for ax, (col, title, color) in zip(axes.flat, plots):
-        vals = get(col)
-        if vals:
+    for ax, (names, title, color) in zip(axes.flat, plots):
+        tag, series = pick_series(metrics, names)
+        if series:
+            epochs, vals = series_epochs(series)
             ax.plot(epochs, vals, color=color, linewidth=1.5)
             ax.set_title(title)
             ax.set_xlabel("Epoch")
             ax.grid(alpha=0.3)
         else:
-            ax.text(0.5, 0.5, f"{col}\nnot found", ha="center", va="center")
+            ax.text(0.5, 0.5, f"{names[0]}\nnot found", ha="center", va="center")
             ax.set_title(title)
     plt.tight_layout()
     out = f"{PLOTS_DIR}/01_training_curves.png"
@@ -704,11 +760,11 @@ def plot_confidence_profile(results, coco, class_names):
 if __name__ == "__main__":
     mode = os.environ.get("PLOT_MODE", "test")
     if mode == "train":
-        results_csv = os.environ.get(
-            "RESULTS_CSV",
-            f"/workspace/runs/train/{os.environ.get('RUN_NAME', 'yolov9-custom')}/results.csv",
+        run_dir = os.environ.get(
+            "LIGHTNING_DIR",
+            f"/workspace/runs/train/{os.environ.get('RUN_NAME', 'yolov9-custom')}",
         )
-        plot_training_curves(results_csv)
+        plot_training_curves(run_dir)
     else:
         pkl = Path(f"{PLOTS_DIR}/coco_eval.pkl")
         if pkl.exists():
@@ -760,9 +816,9 @@ TRAINED_WEIGHTS=${TRAINED_WEIGHTS:-/workspace/runs/train/${RUN_NAME}/weights/bes
 ONNX_PATH=${ONNX_PATH:-/workspace/runs/train/${RUN_NAME}/weights/best.onnx}
 TEST_ANNOTATIONS=${TEST_ANNOTATIONS:-/workspace/datasets/test/_annotations.coco.json}
 TEST_IMAGES=${TEST_IMAGES:-/workspace/datasets/test}
-RESULTS_CSV=${RESULTS_CSV:-/workspace/runs/train/${RUN_NAME}/results.csv}
+LIGHTNING_DIR=${LIGHTNING_DIR:-/workspace/runs/train/${RUN_NAME}}
 
-export RUN_NAME TRAINED_WEIGHTS ONNX_PATH TEST_ANNOTATIONS TEST_IMAGES RESULTS_CSV
+export RUN_NAME TRAINED_WEIGHTS ONNX_PATH TEST_ANNOTATIONS TEST_IMAGES LIGHTNING_DIR
 
 log "Config: RUN_NAME=$RUN_NAME, EPOCHS=${EPOCHS:-300}, BATCH=${BATCH:-4}, DEVICE=${DEVICE:-0}"
 log "Dataset: $DATASET_CONFIG"
