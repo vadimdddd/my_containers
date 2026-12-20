@@ -124,7 +124,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/logs:/workspace/logs \
     -e DATASET_CONFIG=/workspace/datasets/mydata.yaml \
     -e MODEL_CFG=models/detect/yolov9-c.yaml \
-    -e PRETRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt \
+    -e PRETRAINED_WEIGHTS=/workspace/weights/yolov9/v9-c.pt \
     -e BATCH=4 -e EPOCHS=300 -e DEVICE=0 \
     -e RUN_NAME=yolov9-mydata \
     -e TEST_ANNOTATIONS=/workspace/datasets/test/_annotations.coco.json \
@@ -295,7 +295,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/logs:/workspace/logs \
     -e DATASET_CONFIG=/workspace/datasets/mydata.yaml \
     -e MODEL_CFG=models/detect/yolov9-c.yaml \
-    -e PRETRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt \
+    -e PRETRAINED_WEIGHTS=/workspace/weights/yolov9/v9-c.pt \
     -e BATCH=4 -e EPOCHS=300 -e DEVICE=0 \
     -e RUN_NAME=yolov9-mydata \
     -e TEST_ANNOTATIONS=/workspace/datasets/test/_annotations.coco.json \
@@ -316,7 +316,7 @@ docker run -it --rm --gpus all --shm-size=8g \
 | --- | --- | --- | --- |
 | DATASET_CONFIG | да | — | Путь к data.yaml |
 | MODEL_CFG | нет | models/detect/yolov9-c.yaml | YAML архитектуры |
-| PRETRAINED_WEIGHTS | нет | /workspace/weights/yolov9/yolov9-c.pt | Стартовые веса |
+| PRETRAINED_WEIGHTS | нет | /workspace/weights/yolov9/v9-c.pt | Стартовые веса |
 | MODE | нет | train | `export` пропускает обучение и пишет ONNX стартовых весов |
 | BATCH | нет | 4 | Batch size |
 | EPOCHS | нет | 300 | Число эпох |

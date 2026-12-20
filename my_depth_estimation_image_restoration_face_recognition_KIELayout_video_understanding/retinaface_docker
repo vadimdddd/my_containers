@@ -1,15 +1,15 @@
 # =============================================================================
 # retinaface_docker.dockerfile
-# RetinaFace (MIT) — face detection.
+# RetinaFace (MIT) вЂ” face detection.
 #
-# ЧТО ЭТО:
-#   RetinaFace — single-stage face detector с multi-task learning:
+# Р§РўРћ Р­РўРћ:
+#   RetinaFace вЂ” single-stage face detector СЃ multi-task learning:
 #   face classification + bbox regression + 5 landmarks.
-#   Лицензия MIT [citation:4].
+#   Р›РёС†РµРЅР·РёСЏ MIT [citation:4].
 #
-# ОТЛИЧИЕ ОТ INSIGHTFACE:
-#   RetinaFace — только детекция + landmarks.
-#   InsightFace — полный pipeline (detection + recognition + embeddings).
+# РћРўР›РР§РР• РћРў INSIGHTFACE:
+#   RetinaFace вЂ” С‚РѕР»СЊРєРѕ РґРµС‚РµРєС†РёСЏ + landmarks.
+#   InsightFace вЂ” РїРѕР»РЅС‹Р№ pipeline (detection + recognition + embeddings).
 # =============================================================================
 
 FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
@@ -58,8 +58,8 @@ def main():
     with open(args.log, "a") as f:
         f.write(f"=== RetinaFace Inference ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
 
-    # Загрузка модели (см. docs репозитория yakhyo/retinaface-pytorch)
-    # Здесь упрощённый вариант — используем OpenCV DNN или PyTorch weights
+    # Р—Р°РіСЂСѓР·РєР° РјРѕРґРµР»Рё (СЃРј. docs СЂРµРїРѕР·РёС‚РѕСЂРёСЏ yakhyo/retinaface-pytorch)
+    # Р—РґРµСЃСЊ СѓРїСЂРѕС‰С‘РЅРЅС‹Р№ РІР°СЂРёР°РЅС‚ вЂ” РёСЃРїРѕР»СЊР·СѓРµРј OpenCV DNN РёР»Рё PyTorch weights
     from models.retinaface import RetinaFace
     import torch
 
@@ -91,7 +91,7 @@ def main():
             detections = model(img_tensor)
         latency = (time.perf_counter() - t0) * 1000
 
-        # Рисуем
+        # Р РёСЃСѓРµРј
         if detections is not None:
             for det in detections[0]:
                 x1, y1, x2, y2 = det[:4].cpu().numpy().astype(int)

@@ -1,18 +1,18 @@
 # =============================================================================
 # lightonocr_docker.dockerfile
-# LightOnOCR-2-1B (Apache 2.0) — end-to-end OCR VLM.
+# LightOnOCR-2-1B (Apache 2.0) вЂ” end-to-end OCR VLM.
 #
-# НАЗНАЧЕНИЕ:
-#   - Инференс на готовых весах (документы, сканы, таблицы).
-#   - LoRA/QLoRA файн-тюнинг на кастомных данных (адаптация под язык/домен).
+# РќРђР—РќРђР§Р•РќРР•:
+#   - РРЅС„РµСЂРµРЅСЃ РЅР° РіРѕС‚РѕРІС‹С… РІРµСЃР°С… (РґРѕРєСѓРјРµРЅС‚С‹, СЃРєР°РЅС‹, С‚Р°Р±Р»РёС†С‹).
+#   - LoRA/QLoRA С„Р°Р№РЅ-С‚СЋРЅРёРЅРі РЅР° РєР°СЃС‚РѕРјРЅС‹С… РґР°РЅРЅС‹С… (Р°РґР°РїС‚Р°С†РёСЏ РїРѕРґ СЏР·С‹Рє/РґРѕРјРµРЅ).
 #
-# ВАЖНО:
-#   Это НЕ пайплайн "convert > train > test > export" в том же смысле,
-#   что для CRNN (MMOCR). LightOnOCR — это VLM, а не лёгкий распознаватель.
-#   Файн-тюнинг требует 24GB+ VRAM и делается через LoRA.
+# Р’РђР–РќРћ:
+#   Р­С‚Рѕ РќР• РїР°Р№РїР»Р°Р№РЅ "convert > train > test > export" РІ С‚РѕРј Р¶Рµ СЃРјС‹СЃР»Рµ,
+#   С‡С‚Рѕ РґР»СЏ CRNN (MMOCR). LightOnOCR вЂ” СЌС‚Рѕ VLM, Р° РЅРµ Р»С‘РіРєРёР№ СЂР°СЃРїРѕР·РЅР°РІР°С‚РµР»СЊ.
+#   Р¤Р°Р№РЅ-С‚СЋРЅРёРЅРі С‚СЂРµР±СѓРµС‚ 24GB+ VRAM Рё РґРµР»Р°РµС‚СЃСЏ С‡РµСЂРµР· LoRA.
 #
-# ЛИЦЕНЗИЯ:
-#   Веса модели: Apache 2.0 [citation:1][citation:2][citation:7].
+# Р›РР¦Р•РќР—РРЇ:
+#   Р’РµСЃР° РјРѕРґРµР»Рё: Apache 2.0 [citation:1][citation:2][citation:7].
 # =============================================================================
 
 FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
@@ -26,7 +26,7 @@ WORKDIR /workspace
 
 ENV HF_HOME=/workspace/weights/hf
 
-# Установка transformers из исходников (требуется для LightOnOcrForConditionalGeneration)
+# РЈСЃС‚Р°РЅРѕРІРєР° transformers РёР· РёСЃС…РѕРґРЅРёРєРѕРІ (С‚СЂРµР±СѓРµС‚СЃСЏ РґР»СЏ LightOnOcrForConditionalGeneration)
 RUN pip install --no-cache-dir \
     torch==2.6.0 torchvision==0.21.0 torchaudio==2.6.0 \
     --index-url https://download.pytorch.org/whl/cu126
@@ -41,18 +41,18 @@ RUN pip install --no-cache-dir \
     opencv-python-headless \
     matplotlib seaborn pandas scipy
 
-# Установка зависимостей для генерации из исходников
+# РЈСЃС‚Р°РЅРѕРІРєР° Р·Р°РІРёСЃРёРјРѕСЃС‚РµР№ РґР»СЏ РіРµРЅРµСЂР°С†РёРё РёР· РёСЃС…РѕРґРЅРёРєРѕРІ
 RUN pip install --no-cache-dir \
-    git+https://github.com/huggingface/transformers.git
+    git+https://github.com/huggingface/transformers.git@791cf625d1d4c9d2021e0e54944b0c22afcba1c0
 
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots
 
 # =============================================================================
-# ИНФЕРЕНС: LightOnOCR-2-1B
+# РРќР¤Р•Р Р•РќРЎ: LightOnOCR-2-1B
 # =============================================================================
 COPY <<'PYTHON' /workspace/inference.py
 """
-Инференс LightOnOCR-2-1B на изображениях.
+РРЅС„РµСЂРµРЅСЃ LightOnOCR-2-1B РЅР° РёР·РѕР±СЂР°Р¶РµРЅРёСЏС….
 """
 import os, time, argparse
 import torch
@@ -140,21 +140,21 @@ PYTHON
 # =============================================================================
 COPY <<'PYTHON' /workspace/finetune_lora.py
 """
-LoRA fine-tuning LightOnOCR-2-1B на кастомных данных.
+LoRA fine-tuning LightOnOCR-2-1B РЅР° РєР°СЃС‚РѕРјРЅС‹С… РґР°РЅРЅС‹С….
 
-ФОРМАТ ДАТАСЕТА:
+Р¤РћР РњРђРў Р”РђРўРђРЎР•РўРђ:
   datasets/
     +-- train/
-    ¦   +-- image1.png
-    ¦   L-- image1.txt    # ground truth text
+    В¦   +-- image1.png
+    В¦   L-- image1.txt    # ground truth text
     +-- valid/
-    ¦   +-- image1.png
-    ¦   L-- image1.txt
+    В¦   +-- image1.png
+    В¦   L-- image1.txt
     L-- ...
 
-ТРЕБОВАНИЯ:
-  - GPU с 24GB+ VRAM (RTX 3090/4090/A5000).
-  - QLoRA (4-bit) позволяет уложиться в ~8GB VRAM [citation:2].
+РўР Р•Р‘РћР’РђРќРРЇ:
+  - GPU СЃ 24GB+ VRAM (RTX 3090/4090/A5000).
+  - QLoRA (4-bit) РїРѕР·РІРѕР»СЏРµС‚ СѓР»РѕР¶РёС‚СЊСЃСЏ РІ ~8GB VRAM [citation:2].
 """
 import os, time, argparse
 import torch
@@ -229,7 +229,7 @@ def main():
         torch_dtype=torch.bfloat16,
     )
 
-    # LoRA конфигурация (из рекомендаций сообщества) [citation:8][citation:20]
+    # LoRA РєРѕРЅС„РёРіСѓСЂР°С†РёСЏ (РёР· СЂРµРєРѕРјРµРЅРґР°С†РёР№ СЃРѕРѕР±С‰РµСЃС‚РІР°) [citation:8][citation:20]
     lora_config = LoraConfig(
         r=16,
         lora_alpha=32,

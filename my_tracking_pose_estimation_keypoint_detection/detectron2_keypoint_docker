@@ -1,18 +1,18 @@
 # =============================================================================
 # detectron2_keypoint_docker.dockerfile
-# Detectron2 Keypoint R-CNN (Apache 2.0) — keypoint detection.
+# Detectron2 Keypoint R-CNN (Apache 2.0) вЂ” keypoint detection.
 #
-# АРХИТЕКТУРА:
+# РђР РҐРРўР•РљРўРЈР Рђ:
 #   Faster R-CNN + KeypointHead (RoIAlign + heatmap regression).
 #
-# ОСОБЕННОСТЬ:
-#   Detectron2 поддерживает только ONE category for keypoints [citation:25][citation:32]
-#   То есть все keypoints принадлежат одному классу объектов.
-#   Для multi-class keypoints используйте MMPose.
+# РћРЎРћР‘Р•РќРќРћРЎРўР¬:
+#   Detectron2 РїРѕРґРґРµСЂР¶РёРІР°РµС‚ С‚РѕР»СЊРєРѕ ONE category for keypoints [citation:25][citation:32]
+#   РўРѕ РµСЃС‚СЊ РІСЃРµ keypoints РїСЂРёРЅР°РґР»РµР¶Р°С‚ РѕРґРЅРѕРјСѓ РєР»Р°СЃСЃСѓ РѕР±СЉРµРєС‚РѕРІ.
+#   Р”Р»СЏ multi-class keypoints РёСЃРїРѕР»СЊР·СѓР№С‚Рµ MMPose.
 #
-# НАСТРОЙКА:
+# РќРђРЎРўР РћР™РљРђ:
 #   MODEL.ROI_KEYPOINT_HEAD.NUM_KEYPOINTS = NUM_KEYPOINTS
-#   TEST.KEYPOINT_OKS_SIGMAS = sigmas (для OKS evaluation)
+#   TEST.KEYPOINT_OKS_SIGMAS = sigmas (РґР»СЏ OKS evaluation)
 # =============================================================================
 
 FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
@@ -40,13 +40,13 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/datasets /workspace/output /workspace/logs /workspace/logs/plots
 
 # =============================================================================
-# КОНВЕРТАЦИЯ: LabelMe > COCO Keypoints (с одним category_id=1)
+# РљРћРќР’Р•Р РўРђР¦РРЇ: LabelMe > COCO Keypoints (СЃ РѕРґРЅРёРј category_id=1)
 # =============================================================================
 COPY <<'PYTHON' /workspace/00_convert.py
 """
-LabelMe JSON > COCO Keypoints для Detectron2.
+LabelMe JSON > COCO Keypoints РґР»СЏ Detectron2.
 
-ВАЖНО: Detectron2 требует одну категорию для всех keypoints [citation:25]
+Р’РђР–РќРћ: Detectron2 С‚СЂРµР±СѓРµС‚ РѕРґРЅСѓ РєР°С‚РµРіРѕСЂРёСЋ РґР»СЏ РІСЃРµС… keypoints [citation:25]
 """
 import os, glob, json, shutil
 import cv2
@@ -100,7 +100,7 @@ def convert(json_files, out_path, img_dir):
             annotations.append({
                 "id": ann_id,
                 "image_id": img_id,
-                "category_id": 1,  # ОДНА категория
+                "category_id": 1,  # РћР”РќРђ РєР°С‚РµРіРѕСЂРёСЏ
                 "keypoints": kpts_flat,
                 "num_keypoints": NUM_KEYPOINTS,
                 "bbox": [int(x_min), int(y_min), int(x_max - x_min), int(y_max - y_min)],
@@ -143,7 +143,7 @@ if __name__ == '__main__':
 PYTHON
 
 # =============================================================================
-# ТРЕНИРОВКА: Keypoint R-CNN
+# РўР Р•РќРР РћР’РљРђ: Keypoint R-CNN
 # =============================================================================
 COPY <<'PYTHON' /workspace/01_train.py
 """
@@ -171,7 +171,7 @@ register_coco_instances("kpts_valid", {},
                         os.path.join(COCO_DIR, "valid", "_annotations.coco.json"),
                         os.path.join(COCO_DIR, "valid"))
 
-# Устанавливаем metadata для keypoints
+# РЈСЃС‚Р°РЅР°РІР»РёРІР°РµРј metadata РґР»СЏ keypoints
 MetadataCatalog.get("kpts_train").keypoint_names = [f"kp_{i}" for i in range(NUM_KEYPOINTS)]
 MetadataCatalog.get("kpts_train").keypoint_flip_map = []
 
@@ -185,7 +185,7 @@ cfg.MODEL.WEIGHTS = local_weights if os.path.isfile(local_weights) else model_zo
 cfg.SOLVER.IMS_PER_BATCH = int(os.environ.get("BATCH", "2"))
 cfg.SOLVER.BASE_LR = 0.00025
 cfg.SOLVER.MAX_ITER = int(os.environ.get("MAX_ITER", "30000"))
-cfg.MODEL.ROI_HEADS.NUM_CLASSES = 1  # ОДНА категория [citation:25]
+cfg.MODEL.ROI_HEADS.NUM_CLASSES = 1  # РћР”РќРђ РєР°С‚РµРіРѕСЂРёСЏ [citation:25]
 cfg.MODEL.ROI_KEYPOINT_HEAD.NUM_KEYPOINTS = NUM_KEYPOINTS
 cfg.TEST.KEYPOINT_OKS_SIGMAS = [0.05] * NUM_KEYPOINTS
 cfg.OUTPUT_DIR = OUTPUT_DIR

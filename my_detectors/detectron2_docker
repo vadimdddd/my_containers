@@ -1,30 +1,30 @@
 # =============================================================================
 # detectron2_docker.dockerfile
-# Detectron2 (Apache 2.0) — two-stage детектор Faster R-CNN.
+# Detectron2 (Apache 2.0) вЂ” two-stage РґРµС‚РµРєС‚РѕСЂ Faster R-CNN.
 #
-# АРХИТЕКТУРА:
+# РђР РҐРРўР•РљРўРЈР Рђ:
 #   Stage 1: ResNet-50 + FPN > RPN (region proposals)
 #   Stage 2: RoIAlign > FastRCNNConvFCHead (classification + bbox regression)
 #
-# ПОЧЕМУ DETECTRON2:
-#   - Apache 2.0, коммерчески дружелюбная лицензия.
-#   - PyTorch-нативный код, легко модифицировать head/backbone/loss.
-#   - Готовые веса COCO для Faster R-CNN и Cascade R-CNN.
-#   - Простой ONNX-экспорт через torch.onnx.export.
+# РџРћР§Р•РњРЈ DETECTRON2:
+#   - Apache 2.0, РєРѕРјРјРµСЂС‡РµСЃРєРё РґСЂСѓР¶РµР»СЋР±РЅР°СЏ Р»РёС†РµРЅР·РёСЏ.
+#   - PyTorch-РЅР°С‚РёРІРЅС‹Р№ РєРѕРґ, Р»РµРіРєРѕ РјРѕРґРёС„РёС†РёСЂРѕРІР°С‚СЊ head/backbone/loss.
+#   - Р“РѕС‚РѕРІС‹Рµ РІРµСЃР° COCO РґР»СЏ Faster R-CNN Рё Cascade R-CNN.
+#   - РџСЂРѕСЃС‚РѕР№ ONNX-СЌРєСЃРїРѕСЂС‚ С‡РµСЂРµР· torch.onnx.export.
 #
-# СОВМЕСТИМОСТЬ ВЕРСИЙ:
-#   Detectron2 v0.6 собран под torch 1.10.0 + cu113.
-#   Используем pre-built wheel, чтобы не собирать из исходников.
-#   OpenCV, pycocotools, onnxruntime — для теста и экспорта.
+# РЎРћР’РњР•РЎРўРРњРћРЎРўР¬ Р’Р•Р РЎРР™:
+#   Detectron2 v0.6 СЃРѕР±СЂР°РЅ РїРѕРґ torch 1.10.0 + cu113.
+#   РСЃРїРѕР»СЊР·СѓРµРј pre-built wheel, С‡С‚РѕР±С‹ РЅРµ СЃРѕР±РёСЂР°С‚СЊ РёР· РёСЃС…РѕРґРЅРёРєРѕРІ.
+#   OpenCV, pycocotools, onnxruntime вЂ” РґР»СЏ С‚РµСЃС‚Р° Рё СЌРєСЃРїРѕСЂС‚Р°.
 # =============================================================================
 
 FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
 
 # -----------------------------------------------------------------------------
-# СИСТЕМНЫЕ ЗАВИСИМОСТИ
-#   git, wget — клонирование и скачивание
-#   libgl1, libglib2.0-0, libsm6, libxext6 — OpenCV
-#   gcc, g++ — для pycocotools
+# РЎРРЎРўР•РњРќР«Р• Р—РђР’РРЎРРњРћРЎРўР
+#   git, wget вЂ” РєР»РѕРЅРёСЂРѕРІР°РЅРёРµ Рё СЃРєР°С‡РёРІР°РЅРёРµ
+#   libgl1, libglib2.0-0, libsm6, libxext6 вЂ” OpenCV
+#   gcc, g++ вЂ” РґР»СЏ pycocotools
 # -----------------------------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git wget libgl1 libglib2.0-0 libsm6 libxext6 libxrender-dev \
@@ -34,32 +34,32 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /workspace
 
 # -----------------------------------------------------------------------------
-# ФИКСАЦИЯ TORCHVISION ПОД CUDA 11.3
+# Р¤РРљРЎРђР¦РРЇ TORCHVISION РџРћР” CUDA 11.3
 # -----------------------------------------------------------------------------
 RUN pip install --no-cache-dir \
     torchvision==0.11.0 torchaudio==0.10.0 \
     --index-url https://download.pytorch.org/whl/cu113
 
 # -----------------------------------------------------------------------------
-# DETECTRON2 v0.6 (pre-built wheel для torch1.10.0 + cu113)
+# DETECTRON2 v0.6 (pre-built wheel РґР»СЏ torch1.10.0 + cu113)
 #
-# ЗАЧЕМ pre-built: сборка из исходников занимает 20-40 минут и требует
-#                   точного совпадения TORCH_CUDA_ARCH_LIST с GPU.
-#                   Wheel быстрее и стабильнее.
+# Р—РђР§Р•Рњ pre-built: СЃР±РѕСЂРєР° РёР· РёСЃС…РѕРґРЅРёРєРѕРІ Р·Р°РЅРёРјР°РµС‚ 20-40 РјРёРЅСѓС‚ Рё С‚СЂРµР±СѓРµС‚
+#                   С‚РѕС‡РЅРѕРіРѕ СЃРѕРІРїР°РґРµРЅРёСЏ TORCH_CUDA_ARCH_LIST СЃ GPU.
+#                   Wheel Р±С‹СЃС‚СЂРµРµ Рё СЃС‚Р°Р±РёР»СЊРЅРµРµ.
 #
-# ЧТО ДАЁТ: detectron2.models, detectron2.engine, detectron2.config —
-#           всё для тренировки Faster R-CNN на COCO-формате.
+# Р§РўРћ Р”РђРЃРў: detectron2.models, detectron2.engine, detectron2.config вЂ”
+#           РІСЃС‘ РґР»СЏ С‚СЂРµРЅРёСЂРѕРІРєРё Faster R-CNN РЅР° COCO-С„РѕСЂРјР°С‚Рµ.
 # -----------------------------------------------------------------------------
 RUN pip install --no-cache-dir detectron2 -f \
     https://dl.fbaipublicfiles.com/detectron2/wheels/cu113/torch1.10/index.html
 
 # -----------------------------------------------------------------------------
-# ДОПОЛНИТЕЛЬНЫЕ ЗАВИСИМОСТИ
-#   pycocotools — COCOeval для mAP
-#   opencv-python-headless — OpenCV без GUI
-#   onnx, onnxruntime — экспорт и инференс
-#   supervision — confusion matrix
-#   matplotlib, seaborn, pandas — графики
+# Р”РћРџРћР›РќРРўР•Р›Р¬РќР«Р• Р—РђР’РРЎРРњРћРЎРўР
+#   pycocotools вЂ” COCOeval РґР»СЏ mAP
+#   opencv-python-headless вЂ” OpenCV Р±РµР· GUI
+#   onnx, onnxruntime вЂ” СЌРєСЃРїРѕСЂС‚ Рё РёРЅС„РµСЂРµРЅСЃ
+#   supervision вЂ” confusion matrix
+#   matplotlib, seaborn, pandas вЂ” РіСЂР°С„РёРєРё
 # -----------------------------------------------------------------------------
 RUN pip install --no-cache-dir \
     pycocotools supervision scikit-learn \
@@ -68,26 +68,26 @@ RUN pip install --no-cache-dir \
     matplotlib seaborn pandas scipy
 
 # -----------------------------------------------------------------------------
-# ДИРЕКТОРИИ
+# Р”РР Р•РљРўРћР РР
 # -----------------------------------------------------------------------------
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots \
     /workspace/output
 
 # =============================================================================
-# СТАДИЯ 0/6: КОНВЕРТАЦИЯ ДАТАСЕТА
-#   LabelMe JSON > COCO (Detectron2 работает только с COCO-форматом)
+# РЎРўРђР”РРЇ 0/6: РљРћРќР’Р•Р РўРђР¦РРЇ Р”РђРўРђРЎР•РўРђ
+#   LabelMe JSON > COCO (Detectron2 СЂР°Р±РѕС‚Р°РµС‚ С‚РѕР»СЊРєРѕ СЃ COCO-С„РѕСЂРјР°С‚РѕРј)
 #
-# ЧТО ДЕЛАЕТ:
-#   Конвертирует LabelMe JSON+JPG в COCO JSON, который Detectron2
-#   регистрирует через register_coco_instances().
+# Р§РўРћ Р”Р•Р›РђР•Рў:
+#   РљРѕРЅРІРµСЂС‚РёСЂСѓРµС‚ LabelMe JSON+JPG РІ COCO JSON, РєРѕС‚РѕСЂС‹Р№ Detectron2
+#   СЂРµРіРёСЃС‚СЂРёСЂСѓРµС‚ С‡РµСЂРµР· register_coco_instances().
 #
-# ЧТО НА ВЫХОДЕ:
+# Р§РўРћ РќРђ Р’Р«РҐРћР”Р•:
 #   /workspace/datasets/coco/train/_annotations.coco.json
 #   /workspace/datasets/coco/valid/_annotations.coco.json
 #   /workspace/datasets/coco/test/_annotations.coco.json
 # =============================================================================
 COPY <<'PYTHON' /workspace/00_convert.py
-"""LabelMe JSON > COCO для Detectron2."""
+"""LabelMe JSON > COCO РґР»СЏ Detectron2."""
 import os, sys, glob, json, shutil
 import cv2
 import numpy as np
@@ -221,7 +221,7 @@ if __name__ == '__main__':
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 1/6: ТРЕНИРОВКА (Detectron2 DefaultTrainer)
+# РЎРўРђР”РРЇ 1/6: РўР Р•РќРР РћР’РљРђ (Detectron2 DefaultTrainer)
 # =============================================================================
 COPY <<'PYTHON' /workspace/01_train.py
 """Detectron2 Faster R-CNN training."""
@@ -277,7 +277,7 @@ with open("/workspace/logs/01_train.log", "a") as f:
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 2/6: ТЕСТ .pth
+# РЎРўРђР”РРЇ 2/6: РўР•РЎРў .pth
 # =============================================================================
 COPY <<'PYTHON' /workspace/02_test_pth.py
 """Detectron2 evaluation on test set."""
@@ -327,10 +327,10 @@ with open("/workspace/logs/plots/coco_eval.pkl", "wb") as f:
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 3/6: ЭКСПОРТ В ONNX
+# РЎРўРђР”РРЇ 3/6: Р­РљРЎРџРћР Рў Р’ ONNX
 # =============================================================================
 COPY <<'PYTHON' /workspace/03_export_onnx.py
-"""Detectron2 Faster R-CNN > ONNX (через tracing)."""
+"""Detectron2 Faster R-CNN > ONNX (С‡РµСЂРµР· tracing)."""
 import os, time, torch
 from detectron2.config import get_cfg
 from detectron2 import model_zoo
@@ -384,7 +384,7 @@ with open("/workspace/logs/03_export.log", "a") as f:
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 4/6: ТЕСТ .onnx
+# РЎРўРђР”РРЇ 4/6: РўР•РЎРў .onnx
 # =============================================================================
 COPY <<'PYTHON' /workspace/04_test_onnx.py
 """ONNX Runtime evaluation for Detectron2 Faster R-CNN."""
@@ -469,7 +469,7 @@ if __name__ == "__main__":
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 5/6: ГРАФИКИ (тот же 05_plots.py, что в MMDetection)
+# РЎРўРђР”РРЇ 5/6: Р“Р РђР¤РРљР (С‚РѕС‚ Р¶Рµ 05_plots.py, С‡С‚Рѕ РІ MMDetection)
 # =============================================================================
 COPY <<'PYTHON' /workspace/05_plots.py
 import os, re, pickle
@@ -534,7 +534,7 @@ if __name__ == "__main__":
 PYTHON
 
 # =============================================================================
-# ГЛАВНЫЙ PIPELINE
+# Р“Р›РђР’РќР«Р™ PIPELINE
 # =============================================================================
 COPY <<'SHELL' /workspace/pipeline.sh
 #!/bin/bash

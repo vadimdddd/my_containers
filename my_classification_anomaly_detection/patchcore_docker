@@ -1,18 +1,18 @@
 # =============================================================================
 # patchcore_docker.dockerfile
-# PatchCore standalone (Apache 2.0) — anomaly detection без Anomalib.
+# PatchCore standalone (Apache 2.0) вЂ” anomaly detection Р±РµР· Anomalib.
 #
-# АРХИТЕКТУРА:
-#   - Pretrained CNN (Wide ResNet-50) для извлечения mid-level features [citation:1]
-#   - Memory bank из patch-level features
-#   - Coreset subsampling для ускорения поиска
-#   - Anomaly score = max distance до nearest neighbour [citation:1]
+# РђР РҐРРўР•РљРўРЈР Рђ:
+#   - Pretrained CNN (Wide ResNet-50) РґР»СЏ РёР·РІР»РµС‡РµРЅРёСЏ mid-level features [citation:1]
+#   - Memory bank РёР· patch-level features
+#   - Coreset subsampling РґР»СЏ СѓСЃРєРѕСЂРµРЅРёСЏ РїРѕРёСЃРєР°
+#   - Anomaly score = max distance РґРѕ nearest neighbour [citation:1]
 #
-# РЕЗУЛЬТАТЫ:
-#   Image-level AUROC: 0.980 на MVTec AD [citation:1]
+# Р Р•Р—РЈР›Р¬РўРђРўР«:
+#   Image-level AUROC: 0.980 РЅР° MVTec AD [citation:1]
 #   Pixel-level AUROC: 0.980
 #
-# ЛИЦЕНЗИЯ: Apache 2.0
+# Р›РР¦Р•РќР—РРЇ: Apache 2.0
 # =============================================================================
 
 FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
@@ -43,7 +43,7 @@ RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs
 COPY <<'PYTHON' /workspace/patchcore.py
 """
 Standalone PatchCore implementation.
-Основано на paper: https://arxiv.org/pdf/2106.08265.pdf [citation:1]
+РћСЃРЅРѕРІР°РЅРѕ РЅР° paper: https://arxiv.org/pdf/2106.08265.pdf [citation:1]
 """
 import torch
 import torch.nn.functional as F
@@ -66,24 +66,24 @@ class PatchCore:
             model = models.resnet18(pretrained=True)
         else:
             raise ValueError(f"Unknown backbone: {name}")
-        # Используем layer2 и layer3 для mid-level features
+        # РСЃРїРѕР»СЊР·СѓРµРј layer2 Рё layer3 РґР»СЏ mid-level features
         model = torch.nn.Sequential(*list(model.children())[:-2])
         model.eval().to(self.device)
         return model
 
     def extract_features(self, images):
-        """Извлекает patch-level features."""
+        """РР·РІР»РµРєР°РµС‚ patch-level features."""
         with torch.no_grad():
             features = self.backbone(images)
         return features
 
     def fit(self, train_loader):
-        """Строит memory bank из нормальных изображений."""
+        """РЎС‚СЂРѕРёС‚ memory bank РёР· РЅРѕСЂРјР°Р»СЊРЅС‹С… РёР·РѕР±СЂР°Р¶РµРЅРёР№."""
         all_features = []
         for imgs, _ in train_loader:
             imgs = imgs.to(self.device)
             feats = self.extract_features(imgs)
-            # Average pooling для уменьшения размерности
+            # Average pooling РґР»СЏ СѓРјРµРЅСЊС€РµРЅРёСЏ СЂР°Р·РјРµСЂРЅРѕСЃС‚Рё
             feats = F.adaptive_avg_pool2d(feats, (28, 28))
             feats = feats.flatten(2).permute(0, 2, 1)  # (B, H*W, C)
             all_features.append(feats.cpu().numpy())
@@ -91,18 +91,18 @@ class PatchCore:
         all_features = np.concatenate(all_features, axis=0)
         all_features = all_features.reshape(-1, all_features.shape[-1])
 
-        # Coreset subsampling (упрощенно: random projection + faiss)
+        # Coreset subsampling (СѓРїСЂРѕС‰РµРЅРЅРѕ: random projection + faiss)
         n_samples = min(len(all_features), 10000)
         indices = np.random.choice(len(all_features), n_samples, replace=False)
         self.memory_bank = all_features[indices]
 
-        # Строим faiss index для быстрого поиска
+        # РЎС‚СЂРѕРёРј faiss index РґР»СЏ Р±С‹СЃС‚СЂРѕРіРѕ РїРѕРёСЃРєР°
         self.index = faiss.IndexFlatL2(self.memory_bank.shape[1])
         self.index.add(self.memory_bank.astype(np.float32))
         print(f"Memory bank built: {self.memory_bank.shape}")
 
     def predict(self, images):
-        """Возвращает anomaly scores для изображений."""
+        """Р’РѕР·РІСЂР°С‰Р°РµС‚ anomaly scores РґР»СЏ РёР·РѕР±СЂР°Р¶РµРЅРёР№."""
         feats = self.extract_features(images)
         feats = F.adaptive_avg_pool2d(feats, (28, 28))
         feats = feats.flatten(2).permute(0, 2, 1).cpu().numpy()
@@ -138,7 +138,7 @@ def main():
     model = PatchCore(backbone='wide_resnet50_2')
     model.fit(train_loader)
 
-    # Сохраняем
+    # РЎРѕС…СЂР°РЅСЏРµРј
     torch.save(model.memory_bank, "/workspace/runs/patchcore_memory_bank.pth")
 
     with open(log, "a") as f:
@@ -158,7 +158,7 @@ trap 'log "FAILED at step ${CURRENT_STEP} (exit=$?)"; exit 1' ERR
 
 log "PatchCore Standalone Pipeline START"
 CURRENT_STEP="1/2 CONVERT"; log "STEP 1/2: Converting LabelMe > MVTec format"
-# Используем тот же конвертер, что в anomalib
+# РСЃРїРѕР»СЊР·СѓРµРј С‚РѕС‚ Р¶Рµ РєРѕРЅРІРµСЂС‚РµСЂ, С‡С‚Рѕ РІ anomalib
 python /workspace/00_convert.py 2>&1 | tee -a /workspace/logs/00_convert.log
 
 CURRENT_STEP="2/2 TRAIN"; log "STEP 2/2: Building memory bank"

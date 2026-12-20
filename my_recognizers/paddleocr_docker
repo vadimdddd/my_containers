@@ -21,7 +21,9 @@ WORKDIR /workspace
 
 # Установка PaddleOCR
 RUN pip install --no-cache-dir paddleocr \
-    && git clone -b release/2.7 --depth 1 https://github.com/PaddlePaddle/PaddleOCR.git /workspace/PaddleOCR
+    && git clone https://github.com/PaddlePaddle/PaddleOCR.git /workspace/PaddleOCR \
+    && git -C /workspace/PaddleOCR fetch --depth 1 origin 8cce9b6fd7ccb50226d0c38f94054d81c29b8184 \
+    && git -C /workspace/PaddleOCR checkout --detach FETCH_HEAD
 
 # Дополнительные зависимости
 RUN pip install --no-cache-dir \

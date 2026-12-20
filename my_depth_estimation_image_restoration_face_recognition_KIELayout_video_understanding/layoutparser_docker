@@ -1,13 +1,13 @@
 # =============================================================================
 # layoutparser_docker.dockerfile
-# LayoutParser (Apache 2.0) — document layout analysis.
+# LayoutParser (Apache 2.0) вЂ” document layout analysis.
 #
-# ЧТО ЭТО:
-#   LayoutParser — тулкит для анализа структуры документов.
-#   Определяет блоки: заголовки, параграфы, таблицы, изображения.
-#   Лицензия Apache 2.0 [citation:5][citation:12].
+# Р§РўРћ Р­РўРћ:
+#   LayoutParser вЂ” С‚СѓР»РєРёС‚ РґР»СЏ Р°РЅР°Р»РёР·Р° СЃС‚СЂСѓРєС‚СѓСЂС‹ РґРѕРєСѓРјРµРЅС‚РѕРІ.
+#   РћРїСЂРµРґРµР»СЏРµС‚ Р±Р»РѕРєРё: Р·Р°РіРѕР»РѕРІРєРё, РїР°СЂР°РіСЂР°С„С‹, С‚Р°Р±Р»РёС†С‹, РёР·РѕР±СЂР°Р¶РµРЅРёСЏ.
+#   Р›РёС†РµРЅР·РёСЏ Apache 2.0 [citation:5][citation:12].
 #
-# МОДЕЛИ:
+# РњРћР”Р•Р›Р:
 #   Detectron2 (PubLayNet), YOLOX (DocLayNet), Table Transformer [citation:5]
 # =============================================================================
 
@@ -52,7 +52,7 @@ def main():
     with open(args.log, "a") as f:
         f.write(f"=== LayoutParser Inference ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
 
-    # Загрузка модели (Detectron2 PubLayNet)
+    # Р—Р°РіСЂСѓР·РєР° РјРѕРґРµР»Рё (Detectron2 PubLayNet)
     model = lp.Detectron2LayoutModel(
         config_path='lp://PubLayNet/faster_rcnn_R_50_FPN_3x/config',
         label_map={0: "Text", 1: "Title", 2: "List", 3: "Table", 4: "Figure"},
@@ -76,7 +76,7 @@ def main():
         layout = model.detect(image)
         latency = (time.perf_counter() - t0) * 1000
 
-        # Визуализация
+        # Р’РёР·СѓР°Р»РёР·Р°С†РёСЏ
         vis = lp.draw_box(image, layout, box_width=3, show_element_type=True)
         vis.save(os.path.join(args.output, base + "_layout.png"))
 

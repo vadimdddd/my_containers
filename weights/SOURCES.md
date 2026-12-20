@@ -37,7 +37,7 @@ hf download Qwen/Qwen3-VL-2B-Instruct --local-dir weights/hf/Qwen/Qwen3-VL-2B-In
 | `rtmpose/` | 3 | [`rtmpose/SOURCES.txt`](rtmpose/SOURCES.txt) |
 | `torchvision/` | 3 | [`torchvision/SOURCES.txt`](torchvision/SOURCES.txt) |
 | `uniface/` | 2 | [`uniface/SOURCES.txt`](uniface/SOURCES.txt) |
-| `yolov9/` | 2 | [`yolov9/SOURCES.txt`](yolov9/SOURCES.txt) |
+| `yolov9/` | 4 | [`yolov9/SOURCES.txt`](yolov9/SOURCES.txt) |
 
 RapidOCR: 42 ONNX с ModelScope, каталог `rapidocr/default_models.yaml` из пакета RapidOCR.
 https://github.com/RapidAI/RapidOCR

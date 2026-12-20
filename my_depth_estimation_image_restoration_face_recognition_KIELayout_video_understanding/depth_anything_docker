@@ -1,22 +1,22 @@
 # =============================================================================
 # depth_anything_docker.dockerfile
-# Depth Anything V2 (Apache 2.0) — monocular depth estimation.
+# Depth Anything V2 (Apache 2.0) вЂ” monocular depth estimation.
 #
-# ЧТО ЭТО:
-#   Depth Anything V2 — SOTA monocular depth estimation 2024.
-#   Архитектура: DINOv2 encoder + DPT head.
-#   Нативный вход: 518?518. Выход: inverse-relative depth.
+# Р§РўРћ Р­РўРћ:
+#   Depth Anything V2 вЂ” SOTA monocular depth estimation 2024.
+#   РђСЂС…РёС‚РµРєС‚СѓСЂР°: DINOv2 encoder + DPT head.
+#   РќР°С‚РёРІРЅС‹Р№ РІС…РѕРґ: 518?518. Р’С‹С…РѕРґ: inverse-relative depth.
 #
-# ВАРИАНТЫ:
-#   Small: ~25M params, ~40 fps 1080p на RTX 3090 
+# Р’РђР РРђРќРўР«:
+#   Small: ~25M params, ~40 fps 1080p РЅР° RTX 3090 
 #   Base:  ~97M params, ~20 fps 
 #   Large: ~335M params, ~8 fps, sharpest edges 
 #
 # METRIC FINE-TUNES:
-#   Metric-Indoor:  Hypersim, глубина в метрах, до 20 м 
-#   Metric-Outdoor: Virtual KITTI, до 80 м 
+#   Metric-Indoor:  Hypersim, РіР»СѓР±РёРЅР° РІ РјРµС‚СЂР°С…, РґРѕ 20 Рј 
+#   Metric-Outdoor: Virtual KITTI, РґРѕ 80 Рј 
 #
-# ЛИЦЕНЗИЯ: Apache 2.0 (модель), MIT для MiDaS [citation:1][citation:8]
+# Р›РР¦Р•РќР—РРЇ: Apache 2.0 (РјРѕРґРµР»СЊ), MIT РґР»СЏ MiDaS [citation:1][citation:8]
 # =============================================================================
 
 FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
@@ -45,13 +45,13 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/images /workspace/runs /workspace/logs /workspace/logs/plots
 
 # =============================================================================
-# ИНФЕРЕНС: Depth Anything V2
+# РРќР¤Р•Р Р•РќРЎ: Depth Anything V2
 # =============================================================================
 COPY <<'PYTHON' /workspace/inference.py
 """
 Depth Anything V2 inference.
 
-Использует HuggingFace pipeline("depth-estimation") 
+РСЃРїРѕР»СЊР·СѓРµС‚ HuggingFace pipeline("depth-estimation") 
 """
 import os, time, argparse
 import cv2
@@ -93,7 +93,7 @@ def main():
 
     pipe = pipeline("depth-estimation", model=resolve_model(MODELS[args.size]), device=0)
 
-    # Собираем изображения
+    # РЎРѕР±РёСЂР°РµРј РёР·РѕР±СЂР°Р¶РµРЅРёСЏ
     if os.path.isdir(args.input):
         images = sorted([os.path.join(args.input, f)
                          for f in os.listdir(args.input)
@@ -112,14 +112,14 @@ def main():
         depth = result["depth"]  # PIL Image
         depth_np = np.array(depth)
 
-        # Нормализация для визуализации
+        # РќРѕСЂРјР°Р»РёР·Р°С†РёСЏ РґР»СЏ РІРёР·СѓР°Р»РёР·Р°С†РёРё
         depth_norm = (depth_np - depth_np.min()) / (depth_np.max() - depth_np.min() + 1e-8)
         depth_uint8 = (depth_norm * 255).astype(np.uint8)
 
         out_path = os.path.join(args.output, base + "_depth.png")
         cv2.imwrite(out_path, depth_uint8)
 
-        # Цветная карта
+        # Р¦РІРµС‚РЅР°СЏ РєР°СЂС‚Р°
         colored = cv2.applyColorMap(depth_uint8, cv2.COLORMAP_INFERNO)
         cv2.imwrite(os.path.join(args.output, base + "_depth_color.png"), colored)
 

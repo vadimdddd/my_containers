@@ -1,16 +1,16 @@
 # =============================================================================
 # stable_diffusion_docker.dockerfile
-# Stable Diffusion XL (CreativeML Open RAIL++-M) — text-to-image.
+# Stable Diffusion XL (CreativeML Open RAIL++-M) вЂ” text-to-image.
 #
-# ЧТО ЭТО:
-#   SDXL — latent diffusion model от Stability AI.
-#   Самая кастомизируемая open-source модель: LoRA, ControlNet, Inpainting.
+# Р§РўРћ Р­РўРћ:
+#   SDXL вЂ” latent diffusion model РѕС‚ Stability AI.
+#   РЎР°РјР°СЏ РєР°СЃС‚РѕРјРёР·РёСЂСѓРµРјР°СЏ open-source РјРѕРґРµР»СЊ: LoRA, ControlNet, Inpainting.
 #
-# ЛИЦЕНЗИЯ:
-#   CreativeML Open RAIL++-M — коммерчески разрешена с ограничениями
-#   (запрещено генерировать незаконный/вредоносный контент).
+# Р›РР¦Р•РќР—РРЇ:
+#   CreativeML Open RAIL++-M вЂ” РєРѕРјРјРµСЂС‡РµСЃРєРё СЂР°Р·СЂРµС€РµРЅР° СЃ РѕРіСЂР°РЅРёС‡РµРЅРёСЏРјРё
+#   (Р·Р°РїСЂРµС‰РµРЅРѕ РіРµРЅРµСЂРёСЂРѕРІР°С‚СЊ РЅРµР·Р°РєРѕРЅРЅС‹Р№/РІСЂРµРґРѕРЅРѕСЃРЅС‹Р№ РєРѕРЅС‚РµРЅС‚).
 #
-# ВАРИАНТЫ:
+# Р’РђР РРђРќРўР«:
 #   SDXL base (stabilityai/stable-diffusion-xl-base-1.0)
 #   SDXL refiner (stabilityai/stable-diffusion-xl-refiner-1.0)
 # =============================================================================

@@ -1,20 +1,20 @@
 # =============================================================================
 # uniface_docker.dockerfile
-# UniFace v3.0.0 (MIT) — all-in-one face analysis toolkit.
+# UniFace v3.0.0 (MIT) вЂ” all-in-one face analysis toolkit.
 #
-# ЧТО ЭТО:
-#   UniFace — единый фреймворк для face analysis: детекция, распознавание,
-#   landmarks, возраст/пол/эмоции, anti-spoofing, трекинг, парсинг.
-#   Работает через ONNX Runtime (CPU/GPU/Apple Silicon).
+# Р§РўРћ Р­РўРћ:
+#   UniFace вЂ” РµРґРёРЅС‹Р№ С„СЂРµР№РјРІРѕСЂРє РґР»СЏ face analysis: РґРµС‚РµРєС†РёСЏ, СЂР°СЃРїРѕР·РЅР°РІР°РЅРёРµ,
+#   landmarks, РІРѕР·СЂР°СЃС‚/РїРѕР»/СЌРјРѕС†РёРё, anti-spoofing, С‚СЂРµРєРёРЅРі, РїР°СЂСЃРёРЅРі.
+#   Р Р°Р±РѕС‚Р°РµС‚ С‡РµСЂРµР· ONNX Runtime (CPU/GPU/Apple Silicon).
 #
-# ЛИЦЕНЗИЯ:
-#   MIT — коммерчески чистая, включая веса AdaFace/ArcFace/MobileFace,
-#   которые в UniFace распространяются под MIT [citation:12].
+# Р›РР¦Р•РќР—РРЇ:
+#   MIT вЂ” РєРѕРјРјРµСЂС‡РµСЃРєРё С‡РёСЃС‚Р°СЏ, РІРєР»СЋС‡Р°СЏ РІРµСЃР° AdaFace/ArcFace/MobileFace,
+#   РєРѕС‚РѕСЂС‹Рµ РІ UniFace СЂР°СЃРїСЂРѕСЃС‚СЂР°РЅСЏСЋС‚СЃСЏ РїРѕРґ MIT [citation:12].
 #
-# ПОЧЕМУ UNIFACE, А НЕ SFACE/ADAFACE:
-#   - SFace даёт только recognition (нужен отдельный детектор).
-#   - AdaFace standalone — веса могут быть NC.
-#   - UniFace — полный пайплайн с MIT на всё [citation:5].
+# РџРћР§Р•РњРЈ UNIFACE, Рђ РќР• SFACE/ADAFACE:
+#   - SFace РґР°С‘С‚ С‚РѕР»СЊРєРѕ recognition (РЅСѓР¶РµРЅ РѕС‚РґРµР»СЊРЅС‹Р№ РґРµС‚РµРєС‚РѕСЂ).
+#   - AdaFace standalone вЂ” РІРµСЃР° РјРѕРіСѓС‚ Р±С‹С‚СЊ NC.
+#   - UniFace вЂ” РїРѕР»РЅС‹Р№ РїР°Р№РїР»Р°Р№РЅ СЃ MIT РЅР° РІСЃС‘ [citation:5].
 # =============================================================================
 
 FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
@@ -26,13 +26,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
-# UniFace ставится через pip, использует ONNX Runtime
+# UniFace СЃС‚Р°РІРёС‚СЃСЏ С‡РµСЂРµР· pip, РёСЃРїРѕР»СЊР·СѓРµС‚ ONNX Runtime
 RUN pip install --no-cache-dir uniface
 
-# ONNX Runtime GPU для ускорения
+# ONNX Runtime GPU РґР»СЏ СѓСЃРєРѕСЂРµРЅРёСЏ
 RUN pip install --no-cache-dir onnxruntime-gpu
 
-# Дополнительные зависимости для визуализации и работы с изображениями
+# Р”РѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹Рµ Р·Р°РІРёСЃРёРјРѕСЃС‚Рё РґР»СЏ РІРёР·СѓР°Р»РёР·Р°С†РёРё Рё СЂР°Р±РѕС‚С‹ СЃ РёР·РѕР±СЂР°Р¶РµРЅРёСЏРјРё
 RUN pip install --no-cache-dir \
     opencv-python-headless \
     matplotlib seaborn pandas scipy \
@@ -41,13 +41,13 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/images /workspace/runs /workspace/logs /workspace/logs/plots
 
 # =============================================================================
-# ИНФЕРЕНС: Face Analysis Pipeline
+# РРќР¤Р•Р Р•РќРЎ: Face Analysis Pipeline
 # =============================================================================
 COPY <<'PYTHON' /workspace/inference.py
 """
-UniFace inference: детекция + распознавание + landmarks.
+UniFace inference: РґРµС‚РµРєС†РёСЏ + СЂР°СЃРїРѕР·РЅР°РІР°РЅРёРµ + landmarks.
 
-Использует ONNX Runtime, работает на CPU/GPU.
+РСЃРїРѕР»СЊР·СѓРµС‚ ONNX Runtime, СЂР°Р±РѕС‚Р°РµС‚ РЅР° CPU/GPU.
 """
 import os, time, argparse
 import cv2
@@ -67,9 +67,9 @@ def main():
         f.write(f"=== UniFace Inference ===\n")
         f.write(f"Timestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
 
-    # Детектор: RetinaFace или SCRFD
+    # Р”РµС‚РµРєС‚РѕСЂ: RetinaFace РёР»Рё SCRFD
     detector = RetinaFace()
-    # Распознаватель: AdaFace (в UniFace под MIT)
+    # Р Р°СЃРїРѕР·РЅР°РІР°С‚РµР»СЊ: AdaFace (РІ UniFace РїРѕРґ MIT)
     recognizer = AdaFace()
 
     if os.path.isdir(args.input):
@@ -86,9 +86,9 @@ def main():
             continue
 
         t0 = time.perf_counter()
-        # Детекция лиц
+        # Р”РµС‚РµРєС†РёСЏ Р»РёС†
         faces = detector.detect(img)
-        # Извлечение эмбеддингов
+        # РР·РІР»РµС‡РµРЅРёРµ СЌРјР±РµРґРґРёРЅРіРѕРІ
         embeddings = []
         for face in faces:
             aligned = recognizer.align(img, face.landmarks)
@@ -96,7 +96,7 @@ def main():
             embeddings.append(emb)
         latency = (time.perf_counter() - t0) * 1000
 
-        # Визуализация: bbox + landmarks
+        # Р’РёР·СѓР°Р»РёР·Р°С†РёСЏ: bbox + landmarks
         for i, face in enumerate(faces):
             x1, y1, x2, y2 = face.bbox.astype(int)
             cv2.rectangle(img, (x1, y1), (x2, y2), (0, 255, 0), 2)
@@ -118,11 +118,11 @@ if __name__ == "__main__":
 PYTHON
 
 # =============================================================================
-# СРАВНЕНИЕ ЛИЦ (verification / identification)
+# РЎР РђР’РќР•РќРР• Р›РР¦ (verification / identification)
 # =============================================================================
 COPY <<'PYTHON' /workspace/verify.py
 """
-Face verification: сравнение двух лиц по эмбеддингам.
+Face verification: СЃСЂР°РІРЅРµРЅРёРµ РґРІСѓС… Р»РёС† РїРѕ СЌРјР±РµРґРґРёРЅРіР°Рј.
 """
 import os, time, argparse
 import cv2

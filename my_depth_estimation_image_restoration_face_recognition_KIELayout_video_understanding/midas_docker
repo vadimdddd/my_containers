@@ -1,16 +1,16 @@
 # =============================================================================
 # midas_docker.dockerfile
-# MiDaS v3.1 (MIT) — monocular depth estimation (Intel ISL).
+# MiDaS v3.1 (MIT) вЂ” monocular depth estimation (Intel ISL).
 #
-# ЧТО ЭТО:
-#   MiDaS — классический depth estimator, предшественник Depth Anything.
-#   Архитектура: DPT head + разные backbone (Swin, BEiT, ViT).
+# Р§РўРћ Р­РўРћ:
+#   MiDaS вЂ” РєР»Р°СЃСЃРёС‡РµСЃРєРёР№ depth estimator, РїСЂРµРґС€РµСЃС‚РІРµРЅРЅРёРє Depth Anything.
+#   РђСЂС…РёС‚РµРєС‚СѓСЂР°: DPT head + СЂР°Р·РЅС‹Рµ backbone (Swin, BEiT, ViT).
 #
-# ВАРИАНТЫ:
-#   dpt-swinv2-tiny-256:  ~60 fps 1080p на 3090, минимум VRAM 
+# Р’РђР РРђРќРўР«:
+#   dpt-swinv2-tiny-256:  ~60 fps 1080p РЅР° 3090, РјРёРЅРёРјСѓРј VRAM 
 #   dpt-beit-large-512:   ~6 fps, best quality 
 #
-# ЛИЦЕНЗИЯ: MIT 
+# Р›РР¦Р•РќР—РРЇ: MIT 
 # =============================================================================
 
 FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
@@ -38,11 +38,11 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/images /workspace/runs /workspace/logs
 
 # =============================================================================
-# ИНФЕРЕНС: MiDaS через transformers
+# РРќР¤Р•Р Р•РќРЎ: MiDaS С‡РµСЂРµР· transformers
 # =============================================================================
 COPY <<'PYTHON' /workspace/inference.py
 """
-MiDaS inference через transformers (DPTForDepthEstimation).
+MiDaS inference С‡РµСЂРµР· transformers (DPTForDepthEstimation).
 """
 import os, time, argparse
 import cv2
@@ -98,7 +98,7 @@ def main():
             predicted_depth = outputs.predicted_depth
         latency = (time.perf_counter() - t0) * 1000
 
-        # Интерполяция до исходного размера
+        # РРЅС‚РµСЂРїРѕР»СЏС†РёСЏ РґРѕ РёСЃС…РѕРґРЅРѕРіРѕ СЂР°Р·РјРµСЂР°
         prediction = torch.nn.functional.interpolate(
             predicted_depth.unsqueeze(1),
             size=image.size[::-1],

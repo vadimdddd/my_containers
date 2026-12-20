@@ -1,19 +1,19 @@
 # =============================================================================
 # flux_docker.dockerfile
-# FLUX.2 [klein] 4B (Apache 2.0) — text-to-image + image editing.
+# FLUX.2 [klein] 4B (Apache 2.0) вЂ” text-to-image + image editing.
 #
-# ЧТО ЭТО:
-#   FLUX.2 [klein] 4B — самая быстрая и компактная модель из семейства FLUX.
-#   4B параметров, rectified flow transformer.
-#   Генерация + редактирование в одной архитектуре.
+# Р§РўРћ Р­РўРћ:
+#   FLUX.2 [klein] 4B вЂ” СЃР°РјР°СЏ Р±С‹СЃС‚СЂР°СЏ Рё РєРѕРјРїР°РєС‚РЅР°СЏ РјРѕРґРµР»СЊ РёР· СЃРµРјРµР№СЃС‚РІР° FLUX.
+#   4B РїР°СЂР°РјРµС‚СЂРѕРІ, rectified flow transformer.
+#   Р“РµРЅРµСЂР°С†РёСЏ + СЂРµРґР°РєС‚РёСЂРѕРІР°РЅРёРµ РІ РѕРґРЅРѕР№ Р°СЂС…РёС‚РµРєС‚СѓСЂРµ.
 #
-# РЕЗУЛЬТАТЫ:
-#   Sub-second inference (~0.3s на GB200, ~1.2s на RTX 5090)
+# Р Р•Р—РЈР›Р¬РўРђРўР«:
+#   Sub-second inference (~0.3s РЅР° GB200, ~1.2s РЅР° RTX 5090)
 #   VRAM: 8.4 GB
 #
-# ЛИЦЕНЗИЯ:
-#   Apache 2.0 — коммерчески чистая, включая выходные изображения.
-#   ВАЖНО: FLUX.2 [klein] 9B и FLUX.1 [dev] — Non-Commercial License.
+# Р›РР¦Р•РќР—РРЇ:
+#   Apache 2.0 вЂ” РєРѕРјРјРµСЂС‡РµСЃРєРё С‡РёСЃС‚Р°СЏ, РІРєР»СЋС‡Р°СЏ РІС‹С…РѕРґРЅС‹Рµ РёР·РѕР±СЂР°Р¶РµРЅРёСЏ.
+#   Р’РђР–РќРћ: FLUX.2 [klein] 9B Рё FLUX.1 [dev] вЂ” Non-Commercial License.
 # =============================================================================
 
 FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
@@ -31,9 +31,9 @@ RUN pip install --no-cache-dir \
     torch==2.6.0 torchvision==0.21.0 \
     --index-url https://download.pytorch.org/whl/cu126
 
-# Diffusers из исходников (требуется для Flux2KleinPipeline)
+# Diffusers РёР· РёСЃС…РѕРґРЅРёРєРѕРІ (С‚СЂРµР±СѓРµС‚СЃСЏ РґР»СЏ Flux2KleinPipeline)
 RUN pip install --no-cache-dir \
-    git+https://github.com/huggingface/diffusers.git \
+    git+https://github.com/huggingface/diffusers.git@0a0bdb377aa7716a1f5033faaa370c088f6903a8 \
     transformers \
     accelerate \
     safetensors \
@@ -67,9 +67,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--prompt", default=os.environ.get("PROMPT", "a photo"))
     p.add_argument("--steps", type=int, default=4,
-                   help="4 для distilled, 50 для base")
+                   help="4 РґР»СЏ distilled, 50 РґР»СЏ base")
     p.add_argument("--guidance", type=float, default=1.0,
-                   help="1.0 для distilled, 4.0 для base")
+                   help="1.0 РґР»СЏ distilled, 4.0 РґР»СЏ base")
     p.add_argument("--width", type=int, default=1024)
     p.add_argument("--height", type=int, default=1024)
     p.add_argument("--output", default="/workspace/runs/flux_output.png")

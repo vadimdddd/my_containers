@@ -185,10 +185,19 @@ class Yolov9Onnx:
         image = cv2.resize(frame, (640, 640))
         image = image[:, :, ::-1].transpose(2, 0, 1).astype(np.float32) / 255.0
         outputs = self.session.run(None, {self.input_name: np.expand_dims(image, axis=0)})
-        preds = outputs[0][0].T
-        boxes, scores = preds[:, :4], preds[:, 4:]
-        class_ids = np.argmax(scores, axis=1)
-        confidences = np.max(scores, axis=1)
+        if len(outputs) >= 9 and outputs[0].ndim == 4:
+            boxes, class_ids, confidences = self._decode_mtl(outputs)
+        else:
+            preds = outputs[0][0].T
+            boxes, scores = preds[:, :4], preds[:, 4:]
+            class_ids = np.argmax(scores, axis=1)
+            confidences = np.max(scores, axis=1)
+            boxes = np.stack([
+                boxes[:, 0] - boxes[:, 2] / 2.0,
+                boxes[:, 1] - boxes[:, 3] / 2.0,
+                boxes[:, 2],
+                boxes[:, 3],
+            ], axis=1)
         mask = confidences > self.conf
         boxes, class_ids, confidences = boxes[mask], class_ids[mask], confidences[mask]
         if len(boxes) == 0:
@@ -201,14 +210,46 @@ class Yolov9Onnx:
         for index in np.array(indices).flatten():
             x, y, w, h = boxes[index]
             rows.append([
-                float((x - w / 2.0) * scale_x),
-                float((y - h / 2.0) * scale_y),
-                float((x + w / 2.0) * scale_x),
-                float((y + h / 2.0) * scale_y),
+                float(x * scale_x),
+                float(y * scale_y),
+                float((x + w) * scale_x),
+                float((y + h) * scale_y),
                 float(confidences[index]),
                 int(class_ids[index]),
             ])
         return rows
+
+    def _decode_mtl(self, outputs):
+        strides = (8, 16, 32)
+        anchors = []
+        scalers = []
+        for stride in strides:
+            shift = stride // 2
+            ys = np.arange(0, 640, stride) + shift
+            xs = np.arange(0, 640, stride) + shift
+            grid_y, grid_x = np.meshgrid(ys, xs, indexing="ij")
+            anchors.append(np.stack([grid_x.flatten(), grid_y.flatten()], axis=-1))
+            scalers.append(np.full((grid_x.size,), stride, dtype=np.float32))
+        anchors = np.concatenate(anchors, axis=0)
+        scalers = np.concatenate(scalers, axis=0)
+        cls_parts, box_parts = [], []
+        for head in range(3):
+            cls_map, _, box_map = outputs[head * 3: head * 3 + 3]
+            cls_parts.append(cls_map[0].reshape(cls_map.shape[1], -1).T)
+            box_parts.append(box_map[0].reshape(box_map.shape[1], -1).T)
+        cls_prob = 1.0 / (1.0 + np.exp(-np.concatenate(cls_parts, axis=0)))
+        boxes_ltrb = np.concatenate(box_parts, axis=0) * scalers[:, None]
+        lt, rb = boxes_ltrb[:, :2], boxes_ltrb[:, 2:]
+        xyxy = np.concatenate([anchors - lt, anchors + rb], axis=1)
+        class_ids = np.argmax(cls_prob, axis=1)
+        confidences = np.max(cls_prob, axis=1)
+        boxes = np.stack([
+            xyxy[:, 0],
+            xyxy[:, 1],
+            xyxy[:, 2] - xyxy[:, 0],
+            xyxy[:, 3] - xyxy[:, 1],
+        ], axis=1)
+        return boxes, class_ids, confidences
 
 
 def main():

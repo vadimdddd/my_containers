@@ -1,67 +1,67 @@
 # =============================================================================
 # yolov9_docker.dockerfile
-# YOLOv9 (MIT-лицензия) — полностью автоматический пайплайн:
+# YOLOv9 (MIT-Р»РёС†РµРЅР·РёСЏ) вЂ” РїРѕР»РЅРѕСЃС‚СЊСЋ Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРёР№ РїР°Р№РїР»Р°Р№РЅ:
 #   train > test .pth > export .onnx > test .onnx > plots
 #
-# ЗАЧЕМ ЭТОТ ОБРАЗ:
-#   Один `docker run` выполняет все 5 стадий и на выходе даёт готовую .onnx
-#   модель + 6 логов (мастер-лог + 5 логов по стадиям) + 4 графика.
+# Р—РђР§Р•Рњ Р­РўРћРў РћР‘Р РђР—:
+#   РћРґРёРЅ `docker run` РІС‹РїРѕР»РЅСЏРµС‚ РІСЃРµ 5 СЃС‚Р°РґРёР№ Рё РЅР° РІС‹С…РѕРґРµ РґР°С‘С‚ РіРѕС‚РѕРІСѓСЋ .onnx
+#   РјРѕРґРµР»СЊ + 6 Р»РѕРіРѕРІ (РјР°СЃС‚РµСЂ-Р»РѕРі + 5 Р»РѕРіРѕРІ РїРѕ СЃС‚Р°РґРёСЏРј) + 4 РіСЂР°С„РёРєР°.
 #
-# ЛИЦЕНЗИЯ:
-#   MIT-сборка MultimediaTechLab/YOLO (не AGPL Ultralytics).
-#   Веса yolov9-*.pt из релизов WongKinYiu/yolov9 — отдельный артефакт,
-#   не подпадает под AGPL. Можно использовать в закрытых продуктах.
+# Р›РР¦Р•РќР—РРЇ:
+#   MIT-СЃР±РѕСЂРєР° MultimediaTechLab/YOLO (РЅРµ AGPL Ultralytics).
+#   Р’РµСЃР° yolov9-*.pt РёР· СЂРµР»РёР·РѕРІ WongKinYiu/yolov9 вЂ” РѕС‚РґРµР»СЊРЅС‹Р№ Р°СЂС‚РµС„Р°РєС‚,
+#   РЅРµ РїРѕРґРїР°РґР°РµС‚ РїРѕРґ AGPL. РњРѕР¶РЅРѕ РёСЃРїРѕР»СЊР·РѕРІР°С‚СЊ РІ Р·Р°РєСЂС‹С‚С‹С… РїСЂРѕРґСѓРєС‚Р°С….
 #
-# СОВМЕСТИМОСТЬ ВЕРСИЙ (критично!):
-#   Код YOLOv9 жёстко завязан на torchvision.ops.nms из 0.11.0 и
-#   torch.cuda.amp.GradScaler из torch 1.10.0. Более новые версии ломают
-#   train_dual.py / val_dual.py. Поэтому PyTorch 1.10.0 + CUDA 11.3.
+# РЎРћР’РњР•РЎРўРРњРћРЎРўР¬ Р’Р•Р РЎРР™ (РєСЂРёС‚РёС‡РЅРѕ!):
+#   РљРѕРґ YOLOv9 Р¶С‘СЃС‚РєРѕ Р·Р°РІСЏР·Р°РЅ РЅР° torchvision.ops.nms РёР· 0.11.0 Рё
+#   torch.cuda.amp.GradScaler РёР· torch 1.10.0. Р‘РѕР»РµРµ РЅРѕРІС‹Рµ РІРµСЂСЃРёРё Р»РѕРјР°СЋС‚
+#   train_dual.py / val_dual.py. РџРѕСЌС‚РѕРјСѓ PyTorch 1.10.0 + CUDA 11.3.
 # =============================================================================
 
 # -----------------------------------------------------------------------------
-# БАЗОВЫЙ ОБРАЗ: PyTorch 1.10.0 + CUDA 11.3 + cuDNN 8 (devel)
+# Р‘РђР—РћР’Р«Р™ РћР‘Р РђР—: PyTorch 1.10.0 + CUDA 11.3 + cuDNN 8 (devel)
 #
-# ПОЧЕМУ devel: содержит nvcc и заголовки CUDA — нужны для сборки
-#               C-расширений (pycocotools).
-# ПОЧЕМУ 1.10.0: единственная версия, совместимая с кодом YOLOv9.
+# РџРћР§Р•РњРЈ devel: СЃРѕРґРµСЂР¶РёС‚ nvcc Рё Р·Р°РіРѕР»РѕРІРєРё CUDA вЂ” РЅСѓР¶РЅС‹ РґР»СЏ СЃР±РѕСЂРєРё
+#               C-СЂР°СЃС€РёСЂРµРЅРёР№ (pycocotools).
+# РџРћР§Р•РњРЈ 1.10.0: РµРґРёРЅСЃС‚РІРµРЅРЅР°СЏ РІРµСЂСЃРёСЏ, СЃРѕРІРјРµСЃС‚РёРјР°СЏ СЃ РєРѕРґРѕРј YOLOv9.
 # -----------------------------------------------------------------------------
 FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
 
 # -----------------------------------------------------------------------------
-# СИСТЕМНЫЕ ЗАВИСИМОСТИ
-#   git          — для git clone репозитория YOLO
-#   wget         — для скачивания предобученных весов
-#   libgl1       — OpenCV требует libGL.so.1
-#   libglib2.0-0 — OpenCV требует libgthread-2.0.so.0
-#   libsm6, libxext6, libxrender-dev — X11-библиотеки для OpenCV
+# РЎРРЎРўР•РњРќР«Р• Р—РђР’РРЎРРњРћРЎРўР
+#   git          вЂ” РґР»СЏ git clone СЂРµРїРѕР·РёС‚РѕСЂРёСЏ YOLO
+#   wget         вЂ” РґР»СЏ СЃРєР°С‡РёРІР°РЅРёСЏ РїСЂРµРґРѕР±СѓС‡РµРЅРЅС‹С… РІРµСЃРѕРІ
+#   libgl1       вЂ” OpenCV С‚СЂРµР±СѓРµС‚ libGL.so.1
+#   libglib2.0-0 вЂ” OpenCV С‚СЂРµР±СѓРµС‚ libgthread-2.0.so.0
+#   libsm6, libxext6, libxrender-dev вЂ” X11-Р±РёР±Р»РёРѕС‚РµРєРё РґР»СЏ OpenCV
 # -----------------------------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git wget libgl1 libglib2.0-0 libsm6 libxext6 libxrender-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # -----------------------------------------------------------------------------
-# РАБОЧАЯ ДИРЕКТОРИЯ
-#   /workspace/datasets — датасет (монтируется с хоста)
-#   /workspace/runs     — чекпоинты, ONNX, результаты (монтируется)
-#   /workspace/logs     — логи и графики (монтируется)
+# Р РђР‘РћР§РђРЇ Р”РР Р•РљРўРћР РРЇ
+#   /workspace/datasets вЂ” РґР°С‚Р°СЃРµС‚ (РјРѕРЅС‚РёСЂСѓРµС‚СЃСЏ СЃ С…РѕСЃС‚Р°)
+#   /workspace/runs     вЂ” С‡РµРєРїРѕРёРЅС‚С‹, ONNX, СЂРµР·СѓР»СЊС‚Р°С‚С‹ (РјРѕРЅС‚РёСЂСѓРµС‚СЃСЏ)
+#   /workspace/logs     вЂ” Р»РѕРіРё Рё РіСЂР°С„РёРєРё (РјРѕРЅС‚РёСЂСѓРµС‚СЃСЏ)
 # -----------------------------------------------------------------------------
 WORKDIR /workspace
 
 # -----------------------------------------------------------------------------
-# ФИКСАЦИЯ TORCHVISION
-#   Без torchvision не работают torchvision.ops.nms и box_iou.
-#   0.11.0 — единственная версия, совместимая с torch 1.10.0.
-#   --index-url cu113 — чтобы pip поставил GPU-сборку, а не CPU.
+# Р¤РРљРЎРђР¦РРЇ TORCHVISION
+#   Р‘РµР· torchvision РЅРµ СЂР°Р±РѕС‚Р°СЋС‚ torchvision.ops.nms Рё box_iou.
+#   0.11.0 вЂ” РµРґРёРЅСЃС‚РІРµРЅРЅР°СЏ РІРµСЂСЃРёСЏ, СЃРѕРІРјРµСЃС‚РёРјР°СЏ СЃ torch 1.10.0.
+#   --index-url cu113 вЂ” С‡С‚РѕР±С‹ pip РїРѕСЃС‚Р°РІРёР» GPU-СЃР±РѕСЂРєСѓ, Р° РЅРµ CPU.
 # -----------------------------------------------------------------------------
 RUN pip install --no-cache-dir \
     torchvision==0.11.0 torchaudio==0.10.0 \
     --index-url https://download.pytorch.org/whl/cu113
 
 # -----------------------------------------------------------------------------
-# КЛОНИРОВАНИЕ MIT-РЕПОЗИТОРИЯ + ЗАВИСИМОСТИ
-#   MultimediaTechLab/YOLO — MIT-сборка YOLOv9. Содержит train_dual.py,
-#   val_dual.py, export.py, models/ с YAML-конфигами архитектур.
-#   requirements.txt — PyYAML, tqdm, matplotlib, seaborn, pandas, scipy и др.
+# РљР›РћРќРР РћР’РђРќРР• MIT-Р Р•РџРћР—РРўРћР РРЇ + Р—РђР’РРЎРРњРћРЎРўР
+#   MultimediaTechLab/YOLO вЂ” MIT-СЃР±РѕСЂРєР° YOLOv9. РЎРѕРґРµСЂР¶РёС‚ train_dual.py,
+#   val_dual.py, export.py, models/ СЃ YAML-РєРѕРЅС„РёРіР°РјРё Р°СЂС…РёС‚РµРєС‚СѓСЂ.
+#   requirements.txt вЂ” PyYAML, tqdm, matplotlib, seaborn, pandas, scipy Рё РґСЂ.
 # -----------------------------------------------------------------------------
 RUN git clone https://github.com/MultimediaTechLab/YOLO.git . \
     && git fetch --depth 1 origin c4cb5f6f56102eceeaa7d75e23e1125cd0373eaf \
@@ -69,14 +69,14 @@ RUN git clone https://github.com/MultimediaTechLab/YOLO.git . \
     && pip install --no-cache-dir -r requirements.txt
 
 # -----------------------------------------------------------------------------
-# ДОПОЛНИТЕЛЬНЫЕ ЗАВИСИМОСТИ ДЛЯ ТЕСТА, ЭКСПОРТА И ГРАФИКОВ
-#   onnx, onnxsim — экспорт и упрощение ONNX-графа
-#   onnxruntime   — инференс ONNX
-#   pycocotools   — COCOeval для mAP и PR-кривых
-#   supervision   — confusion matrix, утилиты
-#   opencv-python-headless — OpenCV без GUI
-#   albumentations — аугментации
-#   matplotlib, seaborn, pandas, scipy — графики и парсинг
+# Р”РћРџРћР›РќРРўР•Р›Р¬РќР«Р• Р—РђР’РРЎРРњРћРЎРўР Р”Р›РЇ РўР•РЎРўРђ, Р­РљРЎРџРћР РўРђ Р Р“Р РђР¤РРљРћР’
+#   onnx, onnxsim вЂ” СЌРєСЃРїРѕСЂС‚ Рё СѓРїСЂРѕС‰РµРЅРёРµ ONNX-РіСЂР°С„Р°
+#   onnxruntime   вЂ” РёРЅС„РµСЂРµРЅСЃ ONNX
+#   pycocotools   вЂ” COCOeval РґР»СЏ mAP Рё PR-РєСЂРёРІС‹С…
+#   supervision   вЂ” confusion matrix, СѓС‚РёР»РёС‚С‹
+#   opencv-python-headless вЂ” OpenCV Р±РµР· GUI
+#   albumentations вЂ” Р°СѓРіРјРµРЅС‚Р°С†РёРё
+#   matplotlib, seaborn, pandas, scipy вЂ” РіСЂР°С„РёРєРё Рё РїР°СЂСЃРёРЅРі
 # -----------------------------------------------------------------------------
 RUN pip install --no-cache-dir \
     onnx onnxruntime onnxsim \
@@ -87,22 +87,22 @@ RUN pip install --no-cache-dir \
     matplotlib seaborn pandas scipy
 
 # -----------------------------------------------------------------------------
-# СКАЧИВАНИЕ ПРЕДОБУЧЕННЫХ ВЕСОВ COCO
-#   Стартовая точка для файн-тюнинга. || true — не падаем, если GitHub недоступен.
+# РЎРљРђР§РР’РђРќРР• РџР Р•Р”РћР‘РЈР§Р•РќРќР«РҐ Р’Р•РЎРћР’ COCO
+#   РЎС‚Р°СЂС‚РѕРІР°СЏ С‚РѕС‡РєР° РґР»СЏ С„Р°Р№РЅ-С‚СЋРЅРёРЅРіР°. || true вЂ” РЅРµ РїР°РґР°РµРј, РµСЃР»Рё GitHub РЅРµРґРѕСЃС‚СѓРїРµРЅ.
 # -----------------------------------------------------------------------------
 RUN mkdir -p /workspace/weights/yolov9 && \
-    wget -q https://github.com/WongKinYiu/yolov9/releases/download/v0.1/yolov9-c.pt \
-    -O /workspace/weights/yolov9/yolov9-c.pt && \
-    wget -q https://github.com/WongKinYiu/yolov9/releases/download/v0.1/yolov9-m.pt \
-    -O /workspace/weights/yolov9/yolov9-m.pt || true
+    wget -q https://github.com/MultimediaTechLab/YOLO/releases/download/v1.0-alpha/v9-c.pt \
+    -O /workspace/weights/yolov9/v9-c.pt && \
+    wget -q https://github.com/MultimediaTechLab/YOLO/releases/download/v1.0-alpha/v9-m.pt \
+    -O /workspace/weights/yolov9/v9-m.pt || true
 
 # -----------------------------------------------------------------------------
-# ДИРЕКТОРИИ ДЛЯ МОНТИРОВАНИЯ
+# Р”РР Р•РљРўРћР РР Р”Р›РЇ РњРћРќРўРР РћР’РђРќРРЇ
 # -----------------------------------------------------------------------------
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots
 
 # =============================================================================
-# СТАДИЯ 1/5: ТРЕНИРОВКА
+# РЎРўРђР”РРЇ 1/5: РўР Р•РќРР РћР’РљРђ
 # =============================================================================
 COPY <<'SHELL' /workspace/01_train.sh
 #!/bin/bash
@@ -115,12 +115,12 @@ echo "PyTorch: $(python -c 'import torch; print(torch.__version__, torch.version
 echo "Dataset config: ${DATASET_CONFIG}"
 echo "Model config: ${MODEL_CFG}"
 if [ -z "${PRETRAINED_WEIGHTS:-}" ]; then
-  if [ -f /workspace/weights/yolov9/yolov9-c.pt ]; then
+  if [ -f /workspace/weights/yolov9/v9-c.pt ]; then
+    PRETRAINED_WEIGHTS=/workspace/weights/yolov9/v9-c.pt
+  elif [ -f /workspace/weights/yolov9/yolov9-c.pt ]; then
     PRETRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt
-  elif [ -f /workspace/weights/yolov9-c.pt ]; then
-    PRETRAINED_WEIGHTS=/workspace/weights/yolov9-c.pt
   else
-    PRETRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt
+    PRETRAINED_WEIGHTS=/workspace/weights/yolov9/v9-c.pt
   fi
 fi
 echo "Pretrained weights: ${PRETRAINED_WEIGHTS}"
@@ -147,7 +147,7 @@ SHELL
 RUN chmod +x /workspace/01_train.sh
 
 # =============================================================================
-# СТАДИЯ 2/5: ТЕСТ .pth (baseline)
+# РЎРўРђР”РРЇ 2/5: РўР•РЎРў .pth (baseline)
 # =============================================================================
 COPY <<'SHELL' /workspace/02_test_pth.sh
 #!/bin/bash
@@ -188,8 +188,44 @@ SHELL
 RUN chmod +x /workspace/02_test_pth.sh
 
 # =============================================================================
-# СТАДИЯ 3/5: ЭКСПОРТ В ONNX
+# РЎРўРђР”РРЇ 3/5: Р­РљРЎРџРћР Рў Р’ ONNX
 # =============================================================================
+COPY <<'PYTHON' /workspace/export_onnx.py
+"""Export MultimediaTechLab YOLOv9 weights to ONNX."""
+import argparse
+import sys
+from pathlib import Path
+
+import torch
+from hydra import compose, initialize_config_dir
+
+sys.path.insert(0, "/workspace")
+from yolo.model.yolo import create_model
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--weights", required=True)
+    parser.add_argument("--imgsz", type=int, default=640)
+    args = parser.parse_args()
+    weights = Path(args.weights)
+    config_dir = "/workspace/yolo/config"
+    with initialize_config_dir(config_dir=config_dir, version_base=None):
+        cfg = compose(config_name="config", overrides=["model=v9-c", "device=cpu"])
+    model = create_model(cfg.model, class_num=cfg.dataset.class_num, weight_path=weights).eval().cpu()
+    dummy = torch.ones(1, 3, args.imgsz, args.imgsz)
+    out_path = weights.with_suffix(".onnx")
+    torch.onnx.export(model, dummy, str(out_path), input_names=["input"], opset_version=17)
+    dest_dir = Path("/workspace/weights/yolov9")
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / out_path.name
+    dest.write_bytes(out_path.read_bytes())
+    print("ONNX:", dest)
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
 COPY <<'SHELL' /workspace/03_export_onnx.sh
 #!/bin/bash
 set -e
@@ -198,26 +234,16 @@ LOG_FILE=${LOG_FILE:-/workspace/logs/03_export.log}
 echo "=== YOLOv9 ONNX Export ==="
 echo "Timestamp: $(date)"
 if [ -z "${TRAINED_WEIGHTS:-}" ] || [ ! -f "${TRAINED_WEIGHTS}" ]; then
-  if [ -f /workspace/weights/yolov9/yolov9-c.pt ]; then
+  if [ -f /workspace/weights/yolov9/v9-c.pt ]; then
+    TRAINED_WEIGHTS=/workspace/weights/yolov9/v9-c.pt
+  elif [ -f /workspace/weights/yolov9/yolov9-c.pt ]; then
     TRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt
-  elif [ -f /workspace/weights/yolov9-c.pt ]; then
-    TRAINED_WEIGHTS=/workspace/weights/yolov9-c.pt
   fi
 fi
 echo "Weights: ${TRAINED_WEIGHTS}"
 echo "---"
 
-python export.py \
-    --weights ${TRAINED_WEIGHTS} \
-    --imgsz ${IMG_SIZE:-640} \
-    --include onnx
-
-mkdir -p /workspace/weights/yolov9
-src_onnx="${TRAINED_WEIGHTS%.pt}.onnx"
-if [ -f "${src_onnx}" ]; then
-  cp "${src_onnx}" /workspace/weights/yolov9/$(basename "${src_onnx}")
-  echo "Copied ONNX to /workspace/weights/yolov9/$(basename "${src_onnx}")"
-fi
+python /workspace/export_onnx.py --weights "${TRAINED_WEIGHTS}" --imgsz ${IMG_SIZE:-640}
 
 echo "ONNX export complete."
 } 2>&1 | tee $LOG_FILE
@@ -225,7 +251,7 @@ SHELL
 RUN chmod +x /workspace/03_export_onnx.sh
 
 # =============================================================================
-# СТАДИЯ 4/5: ТЕСТ .onnx (сравнение с .pth)
+# РЎРўРђР”РРЇ 4/5: РўР•РЎРў .onnx (СЃСЂР°РІРЅРµРЅРёРµ СЃ .pth)
 # =============================================================================
 COPY <<'PYTHON' /workspace/04_test_onnx.py
 import argparse, os, time, pickle
@@ -242,10 +268,41 @@ def preprocess(img, imgsz=640):
     return np.expand_dims(img, axis=0)
 
 def postprocess(outputs, conf_thres=0.25, iou_thres=0.45):
-    preds = outputs[0][0].T
-    boxes, scores = preds[:, :4], preds[:, 4:]
-    class_ids = np.argmax(scores, axis=1)
-    confidences = np.max(scores, axis=1)
+    if len(outputs) >= 9 and getattr(outputs[0], "ndim", 0) == 4:
+        strides = (8, 16, 32)
+        anchors, scalers = [], []
+        for stride in strides:
+            shift = stride // 2
+            ys = np.arange(0, 640, stride) + shift
+            xs = np.arange(0, 640, stride) + shift
+            grid_y, grid_x = np.meshgrid(ys, xs, indexing="ij")
+            anchors.append(np.stack([grid_x.flatten(), grid_y.flatten()], axis=-1))
+            scalers.append(np.full((grid_x.size,), stride, dtype=np.float32))
+        anchors = np.concatenate(anchors, axis=0)
+        scalers = np.concatenate(scalers, axis=0)
+        cls_parts, box_parts = [], []
+        for head in range(3):
+            cls_map, _, box_map = outputs[head * 3: head * 3 + 3]
+            cls_parts.append(cls_map[0].reshape(cls_map.shape[1], -1).T)
+            box_parts.append(box_map[0].reshape(box_map.shape[1], -1).T)
+        cls_prob = 1.0 / (1.0 + np.exp(-np.concatenate(cls_parts, axis=0)))
+        boxes_ltrb = np.concatenate(box_parts, axis=0) * scalers[:, None]
+        lt, rb = boxes_ltrb[:, :2], boxes_ltrb[:, 2:]
+        xyxy = np.concatenate([anchors - lt, anchors + rb], axis=1)
+        class_ids = np.argmax(cls_prob, axis=1)
+        confidences = np.max(cls_prob, axis=1)
+        boxes = np.stack([xyxy[:, 0], xyxy[:, 1], xyxy[:, 2] - xyxy[:, 0], xyxy[:, 3] - xyxy[:, 1]], axis=1)
+    else:
+        preds = outputs[0][0].T
+        boxes, scores = preds[:, :4], preds[:, 4:]
+        class_ids = np.argmax(scores, axis=1)
+        confidences = np.max(scores, axis=1)
+        boxes = np.stack([
+            boxes[:, 0] - boxes[:, 2] / 2.0,
+            boxes[:, 1] - boxes[:, 3] / 2.0,
+            boxes[:, 2],
+            boxes[:, 3],
+        ], axis=1)
     mask = confidences > conf_thres
     boxes, class_ids, confidences = boxes[mask], class_ids[mask], confidences[mask]
     indices = cv2.dnn.NMSBoxes(boxes.tolist(), confidences.tolist(), conf_thres, iou_thres)
@@ -309,8 +366,8 @@ if __name__ == "__main__":
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 5/5: ГРАФИКИ
-#   1. Training curves (loss, mAP, P, R по эпохам)
+# РЎРўРђР”РРЇ 5/5: Р“Р РђР¤РРљР
+#   1. Training curves (loss, mAP, P, R РїРѕ СЌРїРѕС…Р°Рј)
 #   2. Precision-Recall curves (AUC-PR = AP)
 #   3. Confusion Matrix
 #   4. Confidence Profile (P/R/F1 vs confidence threshold)
@@ -389,7 +446,7 @@ def plot_pr_curves(coco_eval, class_names=None):
             ax.plot(r[k], p[k], label=f"{class_names[k]} (AP={auc:.3f})", linewidth=1.5)
     ax.set_xlabel("Recall")
     ax.set_ylabel("Precision")
-    ax.set_title("Precision-Recall Curves (IoU=0.5) — AUC-PR = AP")
+    ax.set_title("Precision-Recall Curves (IoU=0.5) вЂ” AUC-PR = AP")
     ax.set_xlim(0, 1); ax.set_ylim(0, 1.05)
     ax.legend(loc="lower left", fontsize=8)
     ax.grid(alpha=0.3)
@@ -484,7 +541,7 @@ if __name__ == "__main__":
 PYTHON
 
 # =============================================================================
-# ГЛАВНЫЙ PIPELINE (entrypoint)
+# Р“Р›РђР’РќР«Р™ PIPELINE (entrypoint)
 # =============================================================================
 COPY <<'SHELL' /workspace/pipeline.sh
 #!/bin/bash

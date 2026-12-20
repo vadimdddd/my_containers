@@ -1,19 +1,19 @@
 # =============================================================================
 # biggan_docker.dockerfile
-# BigGAN (MIT) — class-conditional image generation.
+# BigGAN (MIT) вЂ” class-conditional image generation.
 #
-# ЧТО ЭТО:
-#   BigGAN — SOTA GAN 2018 от DeepMind.
-#   Class-conditional генерация через embedding.
+# Р§РўРћ Р­РўРћ:
+#   BigGAN вЂ” SOTA GAN 2018 РѕС‚ DeepMind.
+#   Class-conditional РіРµРЅРµСЂР°С†РёСЏ С‡РµСЂРµР· embedding.
 #
-# РЕЗУЛЬТАТЫ (ImageNet):
-#   FID 36.94 (против 67.82 у DCGAN)
-#   IS 7.61 (против 4.87)
-#   SSIM 0.856 (против 0.731)
+# Р Р•Р—РЈР›Р¬РўРђРўР« (ImageNet):
+#   FID 36.94 (РїСЂРѕС‚РёРІ 67.82 Сѓ DCGAN)
+#   IS 7.61 (РїСЂРѕС‚РёРІ 4.87)
+#   SSIM 0.856 (РїСЂРѕС‚РёРІ 0.731)
 #
-# ЛИЦЕНЗИЯ: MIT (код и веса)
+# Р›РР¦Р•РќР—РРЇ: MIT (РєРѕРґ Рё РІРµСЃР°)
 #
-# ВАРИАНТЫ ВЕСОВ:
+# Р’РђР РРђРќРўР« Р’Р•РЎРћР’:
 #   ImageNet 128x128, 256x256, 512x512
 #   CIFAR-10 32x32
 # =============================================================================
@@ -31,7 +31,7 @@ RUN pip install --no-cache-dir \
     torch==2.6.0 torchvision==0.21.0 \
     --index-url https://download.pytorch.org/whl/cu126
 
-# BigGAN через MMagic — есть готовые веса и конфиги
+# BigGAN С‡РµСЂРµР· MMagic вЂ” РµСЃС‚СЊ РіРѕС‚РѕРІС‹Рµ РІРµСЃР° Рё РєРѕРЅС„РёРіРё
 RUN pip install --no-cache-dir \
     openmim \
     && mim install mmengine \
@@ -46,7 +46,7 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/runs /workspace/logs /workspace/logs/plots
 
 # =============================================================================
-# ИНФЕРЕНС: BigGAN class-conditional generation
+# РРќР¤Р•Р Р•РќРЎ: BigGAN class-conditional generation
 # =============================================================================
 COPY <<'PYTHON' /workspace/generate.py
 """

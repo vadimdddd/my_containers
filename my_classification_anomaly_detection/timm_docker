@@ -1,16 +1,16 @@
 # =============================================================================
 # timm_docker.dockerfile
-# timm (Apache 2.0) — image classification с 800+ предобученными моделями.
+# timm (Apache 2.0) вЂ” image classification СЃ 800+ РїСЂРµРґРѕР±СѓС‡РµРЅРЅС‹РјРё РјРѕРґРµР»СЏРјРё.
 #
-# НАЗНАЧЕНИЕ:
-#   - Классификация изображений (ResNet, EfficientNet, ViT, ConvNeXt).
-#   - Fine-tuning на кастомных данных.
-#   - Экспорт в ONNX.
+# РќРђР—РќРђР§Р•РќРР•:
+#   - РљР»Р°СЃСЃРёС„РёРєР°С†РёСЏ РёР·РѕР±СЂР°Р¶РµРЅРёР№ (ResNet, EfficientNet, ViT, ConvNeXt).
+#   - Fine-tuning РЅР° РєР°СЃС‚РѕРјРЅС‹С… РґР°РЅРЅС‹С….
+#   - Р­РєСЃРїРѕСЂС‚ РІ ONNX.
 #
-# ПОЧЕМУ timm:
-#   - Простой API: timm.create_model('resnet50', pretrained=True) [citation:13]
-#   - 800+ моделей из torchvision, HuggingFace, оригинальных репозиториев
-#   - Работает с любым backbone через единый интерфейс
+# РџРћР§Р•РњРЈ timm:
+#   - РџСЂРѕСЃС‚РѕР№ API: timm.create_model('resnet50', pretrained=True) [citation:13]
+#   - 800+ РјРѕРґРµР»РµР№ РёР· torchvision, HuggingFace, РѕСЂРёРіРёРЅР°Р»СЊРЅС‹С… СЂРµРїРѕР·РёС‚РѕСЂРёРµРІ
+#   - Р Р°Р±РѕС‚Р°РµС‚ СЃ Р»СЋР±С‹Рј backbone С‡РµСЂРµР· РµРґРёРЅС‹Р№ РёРЅС‚РµСЂС„РµР№СЃ
 # =============================================================================
 
 FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
@@ -38,18 +38,18 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots
 
 # =============================================================================
-# СТАДИЯ 0: КОНВЕРТАЦИЯ ДАТАСЕТА
+# РЎРўРђР”РРЇ 0: РљРћРќР’Р•Р РўРђР¦РРЇ Р”РђРўРђРЎР•РўРђ
 # =============================================================================
 COPY <<'PYTHON' /workspace/00_convert.py
 """
-LabelMe JSON > папки классов для timm.
+LabelMe JSON > РїР°РїРєРё РєР»Р°СЃСЃРѕРІ РґР»СЏ timm.
 
-ФОРМАТ:
+Р¤РћР РњРђРў:
   datasets/
     +-- train/
-    ¦   +-- class_0/*.jpg
-    ¦   +-- class_1/*.jpg
-    ¦   L-- ...
+    В¦   +-- class_0/*.jpg
+    В¦   +-- class_1/*.jpg
+    В¦   L-- ...
     L-- val/
         +-- class_0/*.jpg
         L-- ...
@@ -96,7 +96,7 @@ def main():
     for p in paths_trainval:
         for jp in sorted(glob.glob(os.path.join(p, '*.json'))):
             labels = get_label_from_json(jp, LABEL_LIST)
-            # Берем первый класс (для multi-label нужна другая логика)
+            # Р‘РµСЂРµРј РїРµСЂРІС‹Р№ РєР»Р°СЃСЃ (РґР»СЏ multi-label РЅСѓР¶РЅР° РґСЂСѓРіР°СЏ Р»РѕРіРёРєР°)
             if labels:
                 all_samples.append((jp, labels[0]))
 
@@ -124,15 +124,15 @@ if __name__ == '__main__':
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 1: ТРЕНИРОВКА (timm training script)
+# РЎРўРђР”РРЇ 1: РўР Р•РќРР РћР’РљРђ (timm training script)
 # =============================================================================
 COPY <<'PYTHON' /workspace/01_train.py
 """
-Fine-tuning timm модели на кастомных данных.
+Fine-tuning timm РјРѕРґРµР»Рё РЅР° РєР°СЃС‚РѕРјРЅС‹С… РґР°РЅРЅС‹С….
 
-ПОЧЕМУ такой подход:
-  timm имеет встроенный train.py, но он требует специфичного формата.
-  Проще написать свой цикл с использованием timm.create_model() [citation:13]
+РџРћР§Р•РњРЈ С‚Р°РєРѕР№ РїРѕРґС…РѕРґ:
+  timm РёРјРµРµС‚ РІСЃС‚СЂРѕРµРЅРЅС‹Р№ train.py, РЅРѕ РѕРЅ С‚СЂРµР±СѓРµС‚ СЃРїРµС†РёС„РёС‡РЅРѕРіРѕ С„РѕСЂРјР°С‚Р°.
+  РџСЂРѕС‰Рµ РЅР°РїРёСЃР°С‚СЊ СЃРІРѕР№ С†РёРєР» СЃ РёСЃРїРѕР»СЊР·РѕРІР°РЅРёРµРј timm.create_model() [citation:13]
 """
 import os, time, argparse
 import torch
@@ -180,7 +180,7 @@ def main():
     num_classes = len(train_ds.classes)
     print(f"Classes: {num_classes} ({train_ds.classes})")
 
-    # Модель
+    # РњРѕРґРµР»СЊ
     model = timm.create_model(args.model, pretrained=True, num_classes=num_classes)
     model = model.cuda()
 
@@ -231,7 +231,7 @@ if __name__ == "__main__":
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 2: ЭКСПОРТ В ONNX
+# РЎРўРђР”РРЇ 2: Р­РљРЎРџРћР Рў Р’ ONNX
 # =============================================================================
 COPY <<'PYTHON' /workspace/02_export_onnx.py
 import os, time, torch

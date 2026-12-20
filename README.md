@@ -576,6 +576,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/../datasets:/workspace/datasets \
     -v $(pwd)/../runs:/workspace/runs \
     -v $(pwd)/../logs:/workspace/logs \
+    -v $(pwd)/../weights:/workspace/weights \
     -e DATASET_CONFIG=/workspace/datasets/mydata.yaml \
     -e RUN_NAME=yolov9-mydata \
     yolov9-mit
@@ -589,7 +590,7 @@ ls ../runs/train/yolov9-mydata/weights/ # best.pt и best.onnx
 ## Общие принципы
 
 ### Единый пайплайн
-Все контейнеры следуют одной схеме:
+Учебные контейнеры следуют одной схеме:
 
 ```text
 convert → train → test .pth → export .onnx → test .onnx → plots
@@ -600,6 +601,8 @@ test .pth — baseline mAP/mIoU на тестовой выборке.
 export .onnx — экспорт для production.
 test .onnx — проверка, что экспорт не сломал качество.
 plots — графики: training curves, PR-curves (AUC-PR), confusion matrix, confidence profile.
+
+Инференс-контейнеры эту схему не проходят. Они сразу считают кадр или видео на готовых весах: Florence-2, Qwen3-VL, SigLIP 2, OWLv2, MM-Grounding-DINO в режиме поиска, SAM 2, EfficientSAM, RF-DETR-Seg, DINOv2, RapidOCR, PaddleOCR-VL, LightOnOCR, Depth Anything V2/3, ZoeDepth, MiDaS, UniFace, RetinaFace, LayoutParser, Table Transformer, VideoMAE, MMAction2, Real-ESRGAN, MMagic, RTMPose, ByteTrack, BigGAN, FLUX и SDXL.
 
 ### Единая структура логов
 ```text
@@ -625,6 +628,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
+    -v $(pwd)/weights:/workspace/weights \
     -e <параметры> \
     <image>
 ```

@@ -1,21 +1,21 @@
 # =============================================================================
 # tensorrt_docker.dockerfile
-# TensorRT 10.x (NVIDIA, бесплатная) — оптимизация ONNX-инференса.
+# TensorRT 10.x (NVIDIA, Р±РµСЃРїР»Р°С‚РЅР°СЏ) вЂ” РѕРїС‚РёРјРёР·Р°С†РёСЏ ONNX-РёРЅС„РµСЂРµРЅСЃР°.
 #
-# ЧТО ЭТО:
-#   TensorRT — компилятор NVIDIA для максимально быстрого инференса ONNX.
-#   Даёт 2-5x ускорение относительно ONNX Runtime.
+# Р§РўРћ Р­РўРћ:
+#   TensorRT вЂ” РєРѕРјРїРёР»СЏС‚РѕСЂ NVIDIA РґР»СЏ РјР°РєСЃРёРјР°Р»СЊРЅРѕ Р±С‹СЃС‚СЂРѕРіРѕ РёРЅС„РµСЂРµРЅСЃР° ONNX.
+#   Р”Р°С‘С‚ 2-5x СѓСЃРєРѕСЂРµРЅРёРµ РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ ONNX Runtime.
 #
-# ВАЖНО ПРО ЛИЦЕНЗИЮ:
-#   Проприетарная NVIDIA. SDK лицензирован для разработки приложений
-#   только для систем с NVIDIA GPU.
-#   Бесплатен для использования.
+# Р’РђР–РќРћ РџР Рћ Р›РР¦Р•РќР—РР®:
+#   РџСЂРѕРїСЂРёРµС‚Р°СЂРЅР°СЏ NVIDIA. SDK Р»РёС†РµРЅР·РёСЂРѕРІР°РЅ РґР»СЏ СЂР°Р·СЂР°Р±РѕС‚РєРё РїСЂРёР»РѕР¶РµРЅРёР№
+#   С‚РѕР»СЊРєРѕ РґР»СЏ СЃРёСЃС‚РµРј СЃ NVIDIA GPU.
+#   Р‘РµСЃРїР»Р°С‚РµРЅ РґР»СЏ РёСЃРїРѕР»СЊР·РѕРІР°РЅРёСЏ.
 #
-# СОВМЕСТИМОСТЬ:
-#   Версия TensorRT на машине сборки engine должна совпадать
-#   с версией на машине инференса. Иначе engine не загрузится.
+# РЎРћР’РњР•РЎРўРРњРћРЎРўР¬:
+#   Р’РµСЂСЃРёСЏ TensorRT РЅР° РјР°С€РёРЅРµ СЃР±РѕСЂРєРё engine РґРѕР»Р¶РЅР° СЃРѕРІРїР°РґР°С‚СЊ
+#   СЃ РІРµСЂСЃРёРµР№ РЅР° РјР°С€РёРЅРµ РёРЅС„РµСЂРµРЅСЃР°. РРЅР°С‡Рµ engine РЅРµ Р·Р°РіСЂСѓР·РёС‚СЃСЏ.
 #
-# БАЗОВЫЙ ОБРАЗ: NGC TensorRT container
+# Р‘РђР—РћР’Р«Р™ РћР‘Р РђР—: NGC TensorRT container
 #   25.06 (CUDA 12.9, TRT 10.11)
 #   25.08 (CUDA 13.0, TRT 10.13)
 # =============================================================================
@@ -28,12 +28,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
-# PyTorch для загрузки ONNX
+# PyTorch РґР»СЏ Р·Р°РіСЂСѓР·РєРё ONNX
 RUN pip install --no-cache-dir \
     torch==2.6.0 torchvision==0.21.0 \
     --index-url https://download.pytorch.org/whl/cu126
 
-# TensorRT Python API + Polygraphy для отладки
+# TensorRT Python API + Polygraphy РґР»СЏ РѕС‚Р»Р°РґРєРё
 RUN pip install --no-cache-dir \
     tensorrt \
     polygraphy \
@@ -49,12 +49,12 @@ RUN mkdir -p /workspace/onnx /workspace/runs /workspace/logs
 # =============================================================================
 COPY <<'PYTHON' /workspace/build_engine.py
 """
-Конвертация ONNX > TensorRT engine.
+РљРѕРЅРІРµСЂС‚Р°С†РёСЏ ONNX > TensorRT engine.
 
-РЕЖИМЫ:
-  FP32: максимальная точность
-  FP16: баланс (рекомендуется)
-  INT8: максимальная скорость (нужен calibration dataset)
+Р Р•Р–РРњР«:
+  FP32: РјР°РєСЃРёРјР°Р»СЊРЅР°СЏ С‚РѕС‡РЅРѕСЃС‚СЊ
+  FP16: Р±Р°Р»Р°РЅСЃ (СЂРµРєРѕРјРµРЅРґСѓРµС‚СЃСЏ)
+  INT8: РјР°РєСЃРёРјР°Р»СЊРЅР°СЏ СЃРєРѕСЂРѕСЃС‚СЊ (РЅСѓР¶РµРЅ calibration dataset)
 """
 import os, time, argparse
 import tensorrt as trt
@@ -117,7 +117,7 @@ PYTHON
 # =============================================================================
 COPY <<'PYTHON' /workspace/benchmark.py
 """
-Сравнение latency: ONNX Runtime vs TensorRT.
+РЎСЂР°РІРЅРµРЅРёРµ latency: ONNX Runtime vs TensorRT.
 """
 import os, time, argparse
 import numpy as np

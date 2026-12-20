@@ -1,16 +1,16 @@
 # =============================================================================
 # anomalib_docker.dockerfile
-# Anomalib (Apache 2.0) — anomaly detection на нормальных данных.
+# Anomalib (Apache 2.0) вЂ” anomaly detection РЅР° РЅРѕСЂРјР°Р»СЊРЅС‹С… РґР°РЅРЅС‹С….
 #
-# НАЗНАЧЕНИЕ:
-#   - Обучение ТОЛЬКО на нормальных изображениях.
-#   - Поиск аномалий без разметки дефектов.
-#   - 15+ алгоритмов (PatchCore, PaDiM, FastFlow и др.).
+# РќРђР—РќРђР§Р•РќРР•:
+#   - РћР±СѓС‡РµРЅРёРµ РўРћР›Р¬РљРћ РЅР° РЅРѕСЂРјР°Р»СЊРЅС‹С… РёР·РѕР±СЂР°Р¶РµРЅРёСЏС….
+#   - РџРѕРёСЃРє Р°РЅРѕРјР°Р»РёР№ Р±РµР· СЂР°Р·РјРµС‚РєРё РґРµС„РµРєС‚РѕРІ.
+#   - 15+ Р°Р»РіРѕСЂРёС‚РјРѕРІ (PatchCore, PaDiM, FastFlow Рё РґСЂ.).
 #
-# ПОЧЕМУ Anomalib:
-#   - Intel-фреймворк, production-ready
-#   - PatchCore даёт 0.980 AUROC на MVTec AD [citation:1]
-#   - Robust к domain shift [citation:8]
+# РџРћР§Р•РњРЈ Anomalib:
+#   - Intel-С„СЂРµР№РјРІРѕСЂРє, production-ready
+#   - PatchCore РґР°С‘С‚ 0.980 AUROC РЅР° MVTec AD [citation:1]
+#   - Robust Рє domain shift [citation:8]
 # =============================================================================
 
 FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
@@ -37,19 +37,19 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots
 
 # =============================================================================
-# СТАДИЯ 0: КОНВЕРТАЦИЯ ДАТАСЕТА
-#   LabelMe JSON > формат MVTec AD (только нормальные + аномальные для теста)
+# РЎРўРђР”РРЇ 0: РљРћРќР’Р•Р РўРђР¦РРЇ Р”РђРўРђРЎР•РўРђ
+#   LabelMe JSON > С„РѕСЂРјР°С‚ MVTec AD (С‚РѕР»СЊРєРѕ РЅРѕСЂРјР°Р»СЊРЅС‹Рµ + Р°РЅРѕРјР°Р»СЊРЅС‹Рµ РґР»СЏ С‚РµСЃС‚Р°)
 # =============================================================================
 COPY <<'PYTHON' /workspace/00_convert.py
 """
-LabelMe JSON > формат Anomalib (MVTec-like).
+LabelMe JSON > С„РѕСЂРјР°С‚ Anomalib (MVTec-like).
 
-СТРУКТУРА:
+РЎРўР РЈРљРўРЈР Рђ:
   datasets/mvtec/
     L-- category/
-        +-- train/good/*.jpg       # только нормальные
+        +-- train/good/*.jpg       # С‚РѕР»СЊРєРѕ РЅРѕСЂРјР°Р»СЊРЅС‹Рµ
         +-- test/good/*.jpg
-        L-- test/anomaly/*.jpg     # дефектные
+        L-- test/anomaly/*.jpg     # РґРµС„РµРєС‚РЅС‹Рµ
 """
 import os, glob, json, shutil
 import numpy as np
@@ -102,7 +102,7 @@ if __name__ == '__main__':
 PYTHON
 
 # =============================================================================
-# СТАДИЯ 1: ТРЕНИРОВКА
+# РЎРўРђР”РРЇ 1: РўР Р•РќРР РћР’РљРђ
 # =============================================================================
 COPY <<'SHELL' /workspace/01_train.sh
 #!/bin/bash
@@ -129,7 +129,7 @@ SHELL
 RUN chmod +x /workspace/01_train.sh
 
 # =============================================================================
-# СТАДИЯ 2: ТЕСТ
+# РЎРўРђР”РРЇ 2: РўР•РЎРў
 # =============================================================================
 COPY <<'SHELL' /workspace/02_test.sh
 #!/bin/bash
