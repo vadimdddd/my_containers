@@ -62,7 +62,7 @@ RUN pip install --no-cache-dir detectron2 -f \
 #   matplotlib, seaborn, pandas — графики
 # -----------------------------------------------------------------------------
 RUN pip install --no-cache-dir \
-    pycocotools supervision \
+    pycocotools supervision scikit-learn \
     opencv-python-headless \
     onnx onnxruntime onnxsim \
     matplotlib seaborn pandas scipy
@@ -255,7 +255,8 @@ cfg.merge_from_file(model_zoo.get_config_file(MODEL))
 cfg.DATASETS.TRAIN = ("mydata_train",)
 cfg.DATASETS.TEST = ("mydata_valid",)
 cfg.DATALOADER.NUM_WORKERS = int(os.environ.get("WORKERS", "2"))
-cfg.MODEL.WEIGHTS = model_zoo.get_checkpoint_url(MODEL)
+local_weights = "/workspace/weights/detectron2/faster_rcnn_R_50_FPN_3x/model_final_280758.pkl"
+cfg.MODEL.WEIGHTS = local_weights if os.path.isfile(local_weights) else model_zoo.get_checkpoint_url(MODEL)
 cfg.SOLVER.IMS_PER_BATCH = BATCH
 cfg.SOLVER.BASE_LR = BASE_LR
 # 1 epoch = len(train) / batch iterations. Detectron2 uses iterations.

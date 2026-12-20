@@ -64,6 +64,8 @@ RUN pip install --no-cache-dir \
 #   requirements.txt Ч PyYAML, tqdm, matplotlib, seaborn, pandas, scipy и др.
 # -----------------------------------------------------------------------------
 RUN git clone https://github.com/MultimediaTechLab/YOLO.git . \
+    && git fetch --depth 1 origin c4cb5f6f56102eceeaa7d75e23e1125cd0373eaf \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -r requirements.txt
 
 # -----------------------------------------------------------------------------

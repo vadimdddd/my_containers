@@ -41,17 +41,14 @@ RUN pip install --no-cache-dir \
 #   tools/deployment/export_onnx.py.
 # -----------------------------------------------------------------------------
 RUN git clone https://github.com/Peterande/D-FINE.git . \
+    && git fetch --depth 1 origin c09540b2475cc6eff45b1e1322bbb28eea19bb26 \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir onnx onnxruntime onnxsim pycocotools \
     && pip install --no-cache-dir supervision matplotlib seaborn pandas scipy
 
-# -----------------------------------------------------------------------------
-# ПРЕДОБУЧЕННЫЕ ВЕСА Objects365
-#   Лучшая стартовая точка для кастомных датасетов (рекомендация авторов).
-# -----------------------------------------------------------------------------
-RUN mkdir -p /workspace/weights && \
-    wget -q https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_m_obj365.pth \
-    -O /workspace/weights/dfine_m_obj365.pth || true
+# Starter weights: Apache-cleared COCO checkpoint from mounted weights/.
+RUN mkdir -p /workspace/weights
 
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots /workspace/configs/dfine/custom
 
@@ -70,11 +67,27 @@ echo "Config: ${CONFIG}"
 echo "GPUs: ${GPUS:-1}"
 echo "---"
 
+TUNE_ARGS=()
+if [ "${LOAD_FROM:-}" = "none" ]; then
+    echo "tuning: none"
+elif [ -n "${LOAD_FROM:-}" ]; then
+    echo "tuning: ${LOAD_FROM}"
+    TUNE_ARGS=(-t "${LOAD_FROM}")
+elif [ -f /workspace/weights/dfine/dfine_m_coco.pth ]; then
+    echo "tuning: /workspace/weights/dfine/dfine_m_coco.pth"
+    TUNE_ARGS=(-t /workspace/weights/dfine/dfine_m_coco.pth)
+elif [ -f /workspace/weights/dfine_m_coco.pth ]; then
+    echo "tuning: /workspace/weights/dfine_m_coco.pth"
+    TUNE_ARGS=(-t /workspace/weights/dfine_m_coco.pth)
+else
+    echo "tuning: none"
+fi
+
 if [ "${GPUS:-1}" -gt 1 ]; then
     CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --master_port=7777 \
-        --nproc_per_node=${GPUS} train.py -c ${CONFIG} --use-amp --seed=0
+        --nproc_per_node=${GPUS} train.py -c ${CONFIG} --use-amp --seed=0 "${TUNE_ARGS[@]}"
 else
-    python train.py -c ${CONFIG} --use-amp --seed=0
+    python train.py -c ${CONFIG} --use-amp --seed=0 "${TUNE_ARGS[@]}"
 fi
 
 echo "Training complete."

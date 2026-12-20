@@ -13,7 +13,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
-RUN git clone --depth 1 https://github.com/facebookresearch/sam2.git /opt/sam2 \
+RUN git clone --filter=blob:none https://github.com/facebookresearch/sam2.git /opt/sam2 \
+    && git -C /opt/sam2 fetch --depth 1 origin 2b90b9f5ceec907a1c18123530e92e794ad901a4 \
+    && git -C /opt/sam2 checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -e /opt/sam2 \
     && pip install --no-cache-dir opencv-python-headless pillow huggingface_hub
 

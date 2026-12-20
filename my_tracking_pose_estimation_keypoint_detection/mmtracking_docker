@@ -45,7 +45,7 @@ RUN git clone -b 'v0.14.0' https://github.com/open-mmlab/mmtracking.git . \
 RUN pip install --no-cache-dir \
     opencv-python-headless \
     matplotlib seaborn pandas scipy \
-    tqdm
+    tqdm scikit-learn
 
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots \
     /workspace/mmtracking/data /workspace/work_dirs

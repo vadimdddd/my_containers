@@ -40,7 +40,7 @@ RUN pip install --no-cache-dir xtcocotools
 RUN pip install --no-cache-dir \
     opencv-python-headless \
     matplotlib seaborn pandas scipy \
-    tqdm
+    tqdm scikit-learn
 
 RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs/plots \
     /workspace/mmpose/data /workspace/work_dirs

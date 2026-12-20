@@ -1,14 +1,7 @@
 # =============================================================================
-# mmaction2_docker.dockerfile
-# MMAction2 (Apache 2.0) — video understanding / action recognition.
-#
-# ЧТО ЭТО:
-#   MMAction2 — OpenMMLab тулкит для video understanding:
-#   action recognition, temporal detection, spatio-temporal detection.
-#   Лицензия Apache 2.0 [citation:6][citation:19].
-#
-# МОДЕЛИ:
-#   VideoMAE, MViT V2, UniFormer, TSN, TSM, SlowFast и др.
+# mmaction2_docker
+# MMAction2 v1.0.0 (Apache 2.0): video action recognition.
+# Default checkpoint: VideoMAE ViT-B on Kinetics-400.
 # =============================================================================
 
 FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
@@ -28,7 +21,6 @@ RUN pip install --no-cache-dir \
     mmcv-full==1.7.0 \
     -f https://download.openmmlab.com/mmcv/dist/cu113/torch1.10.0/index.html
 
-# MMAction2
 RUN git clone -b 'v1.0.0' https://github.com/open-mmlab/mmaction2.git . \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir -v -e .
@@ -38,25 +30,32 @@ RUN pip install --no-cache-dir \
     matplotlib seaborn pandas scipy
 
 RUN mkdir -p /workspace/videos /workspace/runs /workspace/logs /workspace/work_dirs
+RUN rm -rf /workspace/mmaction2 && ln -s /workspace /workspace/mmaction2
 
 COPY <<'SHELL' /workspace/inference.sh
 #!/bin/bash
 set -e
 LOG_FILE=${LOG_FILE:-/workspace/logs/inference.log}
+CONFIG=${CONFIG:-configs/recognition/videomae/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400.py}
+CHECKPOINT=${CHECKPOINT:-/workspace/weights/mmaction2/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400_20221013-860a3cd3.pth}
+VIDEO=${VIDEO:-/workspace/videos/input.mp4}
+LABEL_MAP=${LABEL_MAP:-tools/data/kinetics/label_map_k400.txt}
+OUTPUT=${OUTPUT:-/workspace/runs/action_demo.mp4}
 {
 echo "=== MMAction2 Inference ==="
 echo "Timestamp: $(date)"
 echo "Config: ${CONFIG}"
 echo "Checkpoint: ${CHECKPOINT}"
+echo "Video: ${VIDEO}"
 echo "---"
 
 cd /workspace/mmaction2
 python demo/demo.py \
-    ${CONFIG} \
-    ${CHECKPOINT} \
-    ${VIDEO} \
-    --label-map ${LABEL_MAP:-tools/data/kinetics/label_map_k400.txt} \
-    --out-filename ${OUTPUT:-/workspace/runs/action_demo.mp4}
+    "${CONFIG}" \
+    "${CHECKPOINT}" \
+    "${VIDEO}" \
+    "${LABEL_MAP}" \
+    --out-filename "${OUTPUT}"
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/inference.sh
