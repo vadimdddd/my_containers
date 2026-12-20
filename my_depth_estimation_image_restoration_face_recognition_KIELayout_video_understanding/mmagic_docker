@@ -1,16 +1,7 @@
 # =============================================================================
-# mmagic_docker.dockerfile
-# MMagic (Apache 2.0) Ч image restoration / generation toolkit.
-#
-# „“ќ Ё“ќ:
-#   MMagic Ч OpenMMLab тулкит дл€ restoration, generation, matting.
-#   ѕоддерживает: Real-ESRGAN, ESRGAN, BasicVSR, EDVR, StyleGAN и др.
-#
-# ќ—ќЅ≈ЌЌќ—“№:
-#   Ёто тот же образ, что Real-ESRGAN, но с полным набором конфигов MMagic.
-#   ћожно выбирать разные модели через CONFIG.
-#
-# Ћ»÷≈Ќ«»я: Apache 2.0
+# mmagic_docker
+# MMagic v1.0.0 (Apache 2.0): restoration toolkit.
+# Default model: Real-ESRGAN. CONFIG and CHECKPOINT can select another restorer.
 # =============================================================================
 
 FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
@@ -39,24 +30,32 @@ RUN pip install --no-cache-dir \
     matplotlib seaborn pandas scipy
 
 RUN mkdir -p /workspace/images /workspace/runs /workspace/logs /workspace/work_dirs
+RUN rm -rf /workspace/mmagic && ln -s /workspace /workspace/mmagic
 
 COPY <<'SHELL' /workspace/inference.sh
 #!/bin/bash
 set -e
 LOG_FILE=${LOG_FILE:-/workspace/logs/inference.log}
+CONFIG=${CONFIG:-configs/real_esrgan/realesrgan_c64b23g32_4xb12-lr1e-4-400k_df2k-ost.py}
+CHECKPOINT=${CHECKPOINT:-/workspace/weights/mmagic/realesrgan_c64b23g32_12x4_lr1e-4_400k_df2k_ost_20211010-34798885.pth}
+INPUT_DIR=${INPUT_DIR:-/workspace/images}
+OUTPUT_DIR=${OUTPUT_DIR:-/workspace/runs/mmagic}
 {
 echo "=== MMagic Inference ==="
-echo "Model: ${MODEL_TYPE:-real_esrgan}"
 echo "Config: ${CONFIG}"
-echo "---"
-
-cd /workspace
-python demo/restoration_demo.py \
-    ${CONFIG} \
-    ${CHECKPOINT} \
-    ${INPUT_DIR} \
-    ${OUTPUT_DIR} \
-    --imshow=False
+echo "Checkpoint: ${CHECKPOINT}"
+echo "Input: ${INPUT_DIR}"
+mkdir -p "${OUTPUT_DIR}"
+cd /workspace/mmagic
+shopt -s nullglob
+for img in "${INPUT_DIR}"/*.jpg "${INPUT_DIR}"/*.jpeg "${INPUT_DIR}"/*.png; do
+  base=$(basename "${img}")
+  python demo/mmagic_inference_demo.py \
+    --model-config "${CONFIG}" \
+    --model-ckpt "${CHECKPOINT}" \
+    --img "${img}" \
+    --result-out-dir "${OUTPUT_DIR}/${base%.*}.png"
+done
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/inference.sh

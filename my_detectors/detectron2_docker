@@ -473,7 +473,6 @@ PYTHON
 # =============================================================================
 COPY <<'PYTHON' /workspace/05_plots.py
 import os, re, pickle
-import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -482,21 +481,56 @@ from pathlib import Path
 PLOTS_DIR = "/workspace/logs/plots"
 os.makedirs(PLOTS_DIR, exist_ok=True)
 
-# ... (тело plot_training_curves, plot_pr_curves, plot_confusion_matrix,
-#      plot_confidence_profile Ч идентично MMDetection-контейнеру)
-# —м. полный листинг в mmdet_yolox_docker.dockerfile.
+def plot_training_curves(log_path):
+    if not Path(log_path).exists():
+        print("[SKIP]", log_path)
+        return
+    steps, losses = [], []
+    with open(log_path, encoding="utf-8", errors="ignore") as handle:
+        for line in handle:
+            match = re.search(r"iter:\s*(\d+).*total_loss:\s*([\d.]+)", line)
+            if match:
+                steps.append(int(match.group(1)))
+                losses.append(float(match.group(2)))
+    if not steps:
+        print("[SKIP] no Detectron2 loss lines")
+        return
+    plt.figure(figsize=(10, 6))
+    plt.plot(steps, losses)
+    plt.xlabel("iter")
+    plt.ylabel("total_loss")
+    plt.grid(alpha=0.3)
+    out = PLOTS_DIR + "/01_training_curves.png"
+    plt.savefig(out, dpi=150)
+    plt.close()
+    print("[OK]", out)
+
+def plot_pr_curves(coco_eval):
+    precision = coco_eval.eval["precision"]
+    recall = coco_eval.eval["recall"]
+    p = precision[:, :, 0, -1]
+    r = recall[:, 0, -1]
+    plt.figure(figsize=(10, 8))
+    for k in range(p.shape[1]):
+        if r[k] > 0 or p[k].max() > 0:
+            plt.plot(r[k], p[k], label="class_%d" % k)
+    plt.xlabel("Recall")
+    plt.ylabel("Precision")
+    plt.grid(alpha=0.3)
+    plt.legend(fontsize=8)
+    out = PLOTS_DIR + "/02_pr_curves.png"
+    plt.savefig(out, dpi=150)
+    plt.close()
+    print("[OK]", out)
 
 if __name__ == "__main__":
-    mode = os.environ.get("PLOT_MODE", "test")
-    if mode == "train":
-        pass  # Detectron2 пишет метрики в TensorBoard, парсинг опционален
-    else:
-        pkl = Path(f"{PLOTS_DIR}/coco_eval.pkl")
-        if pkl.exists():
-            with open(pkl, "rb") as f:
-                data = pickle.load(f)
-            if "coco_eval" in data:
-                plot_pr_curves(data["coco_eval"])
+    plot_training_curves(os.environ.get("TRAIN_LOG", "/workspace/logs/01_train.log"))
+    pkl = Path(PLOTS_DIR + "/coco_eval.pkl")
+    if pkl.exists():
+        with open(pkl, "rb") as handle:
+            data = pickle.load(handle)
+        if "coco_eval" in data:
+            plot_pr_curves(data["coco_eval"])
 PYTHON
 
 # =============================================================================

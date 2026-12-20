@@ -8,7 +8,7 @@
 
 | # | Модель | Задача | Лицензия | Особенность |
 |---|---|---|---|---|
-| 1 | **ByteTrack** | MOT (трекинг) | MIT | SOTA трекер, работает поверх YOLO |
+| 1 | **ByteTrack** | MOT (трекинг) | MIT | Трекер поверх файла детекций или YOLOv9 ONNX |
 | 2 | **MMTracking** | MOT/SOT/VID | Apache 2.0 | Модульный конструктор |
 | 3 | **MMPose** | Pose estimation | Apache 2.0 | 2D body/face/hand/animal |
 | 4 | **RTMPose** | Pose (real-time) | Apache 2.0 | SOTA real-time, ONNX/TensorRT |
@@ -21,12 +21,17 @@
 
 **Лицензия:** MIT.
 
-**Что это:** не обучаемая модель, а **алгоритм трекинга**. Работает поверх готовых детекций (от YOLO). Связывает объекты во времени через ассоциацию по двум порогам confidence [citation:38].
+**Что это:** не обучаемая модель, а алгоритм трекинга. На вход нужен `VIDEO` и либо `DETECTIONS` (JSON или CSV с рамками), либо `ONNX_PATH` с экспортом YOLOv9 из соседнего контейнера. Ultralytics не ставится: у того стека AGPL. Код ByteTrack закреплён на коммите `d1bf0191adff59bc8fcfeaa0b33d3d1642552a99`.
 
 **Docker:**
 ```bash
 docker build -f bytetrack_docker -t bytetrack .
-docker run ... bytetrack python /workspace/track.py --video input.mp4
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/videos:/workspace/videos \
+  -v /path/to/runs:/workspace/runs \
+  -e VIDEO=/workspace/videos/input.mp4 \
+  -e DETECTIONS=/workspace/runs/detections.json \
+  bytetrack python /workspace/track.py
 ```
 Когда выбирать: подсчёт объектов, анализ трафика, поведенческая аналитика.
 

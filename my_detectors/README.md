@@ -1,5 +1,5 @@
-# CV Detection Pipeline: 11 моделей для детекции объектов
-Одиннадцать Docker-контейнеров для задач детекции объектов с permissive-лицензиями, позволяющими коммерческое использование без раскрытия кода.
+# CV Detection Pipeline: 12 моделей для детекции объектов
+Двенадцать Docker-контейнеров для задач детекции объектов с permissive-лицензиями, позволяющими коммерческое использование без раскрытия кода.
 
 Каждый контейнер — это полностью автоматический пайплайн:
 
@@ -26,6 +26,7 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 - Cascade R-CNN (Apache 2.0)
 - Double Head R-CNN (Apache 2.0)
 - MM-Grounding-DINO (Apache 2.0)
+- OWLv2 (Apache 2.0)
 - MMRotate (Apache 2.0)
 - Какую модель выбирать
 - Описание блоков кода
@@ -46,7 +47,8 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 | 8 | Cascade R-CNN | Two-stage, 3 стадии | Apache 2.0 | LabelMe→COCO | Точнее рамки: IoU 0.5, затем 0.6, затем 0.7 |
 | 9 | Double Head R-CNN | Two-stage | Apache 2.0 | LabelMe→COCO | +3.5 AP над Faster R-CNN |
 | 10 | MM-Grounding-DINO | Open-set, текст | Apache 2.0 | фраза на кадре | Без обучения своих классов, веса OpenMMLab |
-| 11 | MMRotate | Rotated box | Apache 2.0 | DOTA / свой конфиг | Объекты под углом |
+| 11 | OWLv2 | Open-set, текст | Apache 2.0 | фраза на кадре | Готовый чекпоинт transformers, без своего обучения |
+| 12 | MMRotate | Rotated box | Apache 2.0 | DOTA / свой конфиг | Объекты под углом |
 
 ## Структура проекта
 ```text
@@ -61,6 +63,7 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 ├── cascade_rcnn_docker    # Cascade R-CNN (Apache 2.0)
 ├── double_head_docker     # Double Head R-CNN (Apache 2.0)
 ├── mm_grounding_dino_docker  # MM-Grounding-DINO, OpenMMLab (Apache 2.0)
+├── owlv2_docker              # OWLv2, фраза на кадре (Apache 2.0)
 ├── mmrotate_docker           # MMRotate, повёрнутые рамки (Apache 2.0)
 ├── prepare_sys                       # Windows: драйвер, WSL2, Docker, nvidia-container-toolkit
 ├── README.md
@@ -674,6 +677,23 @@ docker run -it --rm --gpus all --shm-size=8g \
 Плотная сцена, объекты перекрываются, важна точная рамка.
 Скорость не критична: три стадии медленнее одного Faster R-CNN.
 
+## OWLv2
+Лицензия: Apache 2.0 на код и на веса `google/owlv2-base-patch16-ensemble`.
+
+Находит объекты по списку фраз. Свой список классов учить не нужно. `TEXTS` пишется через запятую.
+
+```bash
+docker build -f owlv2_docker -t owlv2 .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  -e TEXTS="scratch, red valve" \
+  owlv2
+```
+
+Рамки и `detections.json` пишутся в `/workspace/runs/owlv2`.
+
 ## Какую модель выбирать
 
 Сначала выбери строку по задаче. Если в строке несколько контейнеров, ниже написано, чем они отличаются.
@@ -692,7 +712,7 @@ docker run -it --rm --gpus all --shm-size=8g \
 | 3D-детекция (LiDAR) | MMDetection3D (CenterPoint, PointPillars) |
 | 3D-детекция (monocular) | MMDetection3D (FCOS3D) |
 | 3D multi-modal fusion | MMDetection3D (BEVFusion, UniAD) |
-| Объект по текстовой фразе | MM-Grounding-DINO |
+| Объект по текстовой фразе | MM-Grounding-DINO, OWLv2 |
 | Объект под углом | MMRotate |
 | Рамка и маска экземпляра | `my_segmentators/rfdetr_seg_docker` |
 | LabelMe-разметка «из коробки» | MMDetection, Faster R-CNN, Cascade R-CNN, Double Head, Detectron2 |
@@ -704,7 +724,7 @@ docker run -it --rm --gpus all --shm-size=8g \
 | Качество рамки | RF-DETR и D-FINE | Оба DETR без NMS. RF-DETR Medium/Large берут, когда важнее AP. D-FINE Nano/Small берут для edge и более лёгкого чекпоинта. Размеры RF-DETR Atto, Femto, Pico, XL и 2XL в коллекцию не входят: у этих весов лицензия Roboflow PML. |
 | Мелкий объект | Double Head, Cascade, Faster R-CNN | Double Head отдельно учит класс и рамку, отсюда запас на мелких объектах. Cascade трижды уточняет рамку порогами IoU 0.5, 0.6 и 0.7, поэтому рамка плотнее. Faster R-CNN проще и быстрее обеих схем. |
 | Один и тот же Faster R-CNN | MMDetection и Detectron2 | MMDetection принимает LabelMe и экспортирует через mmdeploy. Detectron2 удобен, когда голову, loss или датасет нужно править прямо в PyTorch. |
-| Фраза вместо списка классов | MM-Grounding-DINO, Florence-2, Qwen3-VL | MM-Grounding-DINO отдаёт рамки детектора. Florence-2 умеет grounding служебным промптом. Qwen3-VL отвечает текстом и рамку в файл детекции не пишет. |
+| Фраза вместо списка классов | MM-Grounding-DINO, OWLv2, Florence-2, Qwen3-VL | MM-Grounding-DINO отдаёт рамки в стеке OpenMMLab. OWLv2 делает то же на готовом чекпоинте transformers. Florence-2 умеет grounding служебным промптом. Qwen3-VL отвечает текстом и рамку в файл детекции не пишет. |
 | Повёрнутый объект | MMRotate | Осевая рамка YOLO, RF-DETR и Faster R-CNN режет объект под углом. Для аэрофото и наклонных строк нужен повёрнутый прямоугольник. |
 | 3D | MMDetection3D | CenterPoint и PointPillars работают с облаком LiDAR. FCOS3D оценивает 3D-рамку по одному кадру. BEVFusion смешивает камеру и LiDAR. |
 
@@ -734,7 +754,7 @@ Two-stage (Detectron2 Faster R-CNN, Faster R-CNN MMDetection, Cascade R-CNN, Dou
 spconv 2.x для sparse convolutions.
 
 ### По лицензии
-Все одиннадцать контейнеров — MIT или Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
+Все двенадцать контейнеров — MIT или Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
 
 ## Описание блоков кода
 Все контейнеры следуют единой структуре. Ниже — что делает каждый скрипт.
@@ -983,6 +1003,7 @@ docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
 | Cascade R-CNN | Apache 2.0 | Apache 2.0 | ✅ Да |
 | Double Head | Apache 2.0 | Apache 2.0 | ✅ Да |
 | MM-Grounding-DINO | Apache 2.0 | Apache 2.0 | ✅ Да |
+| OWLv2 | Apache 2.0 | Apache 2.0 | ✅ Да |
 | MMRotate | Apache 2.0 | Apache 2.0 | ✅ Да |
 
-Все одиннадцать образов можно использовать в закрытых коммерческих продуктах без юридических рисков.
+Все двенадцать образов можно использовать в закрытых коммерческих продуктах без юридических рисков.

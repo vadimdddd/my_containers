@@ -1,22 +1,23 @@
 # CV Group 3: Depth, Restoration, Face, KIE, Video, Generative
-Тринадцать Docker-контейнеров для depth estimation, restoration, face recognition, KIE/layout, video understanding и генерации изображений.
+Четырнадцать Docker-контейнеров для depth estimation, restoration, face recognition, KIE/layout, video understanding и генерации изображений.
 
 ## Обзор
 | # | Модель | Задача | Лицензия | Особенность |
 | --- | --- | --- | --- | --- |
 | 1 | Depth Anything V2 | Depth estimation | Apache 2.0 | Относительная глубина, 25M–335M |
 | 2 | Depth Anything 3 | Depth и поза камеры | Apache 2.0 | Только SMALL, BASE, METRIC-LARGE, MONO-LARGE |
-| 3 | MiDaS | Depth estimation | MIT | Intel ISL, лёгкий |
-| 4 | Real-ESRGAN | Restoration | Apache 2.0 | Blind super-resolution |
-| 5 | MMagic | Restoration | Apache 2.0 | Полный тулкит |
-| 6 | UniFace | Face recognition | MIT | All-in-one: detection + recognition + landmarks |
-| 7 | RetinaFace | Face detection | MIT | Только детекция + landmarks |
-| 8 | LayoutParser | Layout analysis | Apache 2.0 | Структура документов |
-| 9 | Table Transformer | Table recognition | MIT | Microsoft TATR |
-| 10 | MMAction2 | Video understanding | Apache 2.0 | OpenMMLab тулкит |
-| 11 | VideoMAE | Video understanding | Apache 2.0 | Self-supervised |
-| 12 | FLUX.2 [klein] 4B | Text-to-image + editing | Apache 2.0 | Sub-second inference, 8.4 GB VRAM |
-| 13 | Stable Diffusion XL | Text-to-image | CreativeML Open RAIL++-M | Максимальная кастомизация |
+| 3 | ZoeDepth | Metric depth | MIT | Метры с одного кадра, Intel/zoedepth-nyu-kitti |
+| 4 | MiDaS | Depth estimation | MIT | Intel ISL, лёгкий |
+| 5 | Real-ESRGAN | Restoration | Apache 2.0 | Blind super-resolution |
+| 6 | MMagic | Restoration | Apache 2.0 | Полный тулкит |
+| 7 | UniFace | Face recognition | MIT | All-in-one: detection + recognition + landmarks |
+| 8 | RetinaFace | Face detection | MIT | Только детекция + landmarks |
+| 9 | LayoutParser | Layout analysis | Apache 2.0 | Структура документов |
+| 10 | Table Transformer | Table recognition | MIT | Microsoft TATR |
+| 11 | MMAction2 | Video understanding | Apache 2.0 | OpenMMLab тулкит |
+| 12 | VideoMAE | Video understanding | Apache 2.0 | Self-supervised |
+| 13 | FLUX.2 [klein] 4B | Text-to-image + editing | Apache 2.0 | Sub-second inference, 8.4 GB VRAM |
+| 14 | Stable Diffusion XL | Text-to-image | CreativeML Open RAIL++-M | Максимальная кастомизация |
 Face Recognition: почему UniFace, а не InsightFace
 Проблема с InsightFace:
 
@@ -121,6 +122,20 @@ docker run --rm --gpus all --shm-size=8g \
   -v /path/to/weights:/workspace/weights \
   -e MODEL_ID=depth-anything/DA3-SMALL \
   da3
+```
+
+## ZoeDepth
+Лицензия: MIT на код `isl-org/ZoeDepth` и на веса `Intel/zoedepth-nyu-kitti`.
+
+Пишет глубину в метрах: `<stem>_depth.npy` и цветной PNG. MoGe и Metric3D v2 сюда не входят: у опубликованных весов нет MIT или Apache 2.0.
+
+```bash
+docker build -f zoedepth_docker -t zoedepth .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  zoedepth
 ```
 
 ## MiDaS
@@ -318,7 +333,7 @@ Community-модели (fine-tunes под конкретные домены).
 | --- | --- | --- |
 | Относительная глубина одного кадра | DA3 MONO-LARGE, DA3 SMALL, Depth Anything V2, MiDaS | MONO-LARGE даёт более ровную геометрию одного кадра и отдельно помечает небо. DA3 SMALL быстрее и умеет позу. V2 Large резче на краях среди чекпоинтов V2. MiDaS tiny берут, когда памяти мало. |
 | Несколько видов одной сцены | DA3 SMALL и DA3 BASE | Оба оценивают глубину вместе с позой камеры. BASE чуть крупнее SMALL. METRIC и MONO для набора видов не предназначены. |
-| Глубина в метрах | DA3 METRIC-LARGE и Depth Anything V2 Metric | DA3 переводит каноническую глубину в метры через focal/300. У V2 indoor-чекпоинт обучен до 20 м, outdoor — до 80 м, без фокусного расстояния. |
+| Глубина в метрах | DA3 METRIC-LARGE, Depth Anything V2 Metric и ZoeDepth | DA3 переводит каноническую глубину в метры через focal/300. У V2 indoor-чекпоинт обучен до 20 м, outdoor — до 80 м, без фокусного расстояния. ZoeDepth сразу пишет метры, лицензия весов MIT. |
 | Почистить кадр | Real-ESRGAN и MMagic | Real-ESRGAN — один готовый blind super-resolution. MMagic нужен, когда кроме ESRGAN требуются другие реставраторы, в том числе видео BasicVSR. |
 | Лицо | UniFace и RetinaFace | UniFace находит лицо, узнаёт человека и ставит точки. RetinaFace только находит лицо и 5 точек. |
 | Страница документа | LayoutParser, Table Transformer, PaddleOCR-VL | LayoutParser делит страницу на текст, таблицу и рисунок. Table Transformer размечает ячейки. PaddleOCR-VL читает страницу целиком в Markdown. |
@@ -330,6 +345,7 @@ Community-модели (fine-tunes под конкретные домены).
 | --- | --- | --- |
 | Depth Anything V2 | Apache 2.0 | ✅ Да |
 | Depth Anything 3, четыре чекпоинта Apache | Apache 2.0 | ✅ Да |
+| ZoeDepth | MIT | ✅ Да |
 | MiDaS | MIT | ✅ Да |
 | Real-ESRGAN | Apache 2.0 | ✅ Да |
 | MMagic | Apache 2.0 | ✅ Да |

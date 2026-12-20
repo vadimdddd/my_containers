@@ -1,0 +1,131 @@
+# =============================================================================
+# efficientsam_docker
+# EfficientSAM-Ti (Apache 2.0). A mask from a point or a box.
+# Default weights: weights/efficientsam/efficient_sam_vitt.pt
+# Code pin: d525f622e6f640acf5a0fc37c7ca1f243da5bde0
+# =============================================================================
+
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN git clone --filter=blob:none https://github.com/yformer/EfficientSAM.git /opt/efficientsam \
+    && git -C /opt/efficientsam fetch --depth 1 origin d525f622e6f640acf5a0fc37c7ca1f243da5bde0 \
+    && git -C /opt/efficientsam checkout --detach FETCH_HEAD \
+    && pip install --no-cache-dir opencv-python-headless pillow timm
+
+ENV PYTHONPATH=/opt/efficientsam \
+    INPUT=/workspace/images \
+    OUTPUT=/workspace/runs/efficientsam \
+    WEIGHTS=/workspace/weights/efficientsam/efficient_sam_vitt.pt \
+    POINTS= \
+    POINT_LABELS= \
+    BOX=
+
+RUN mkdir -p /workspace/images /workspace/runs /workspace/weights/efficientsam
+
+COPY <<'PYTHON' /workspace/inference.py
+"""EfficientSAM-Ti promptable masks. License: Apache 2.0.
+
+POINTS="x,y;x,y" and POINT_LABELS="1;0". BOX="x1,y1,x2,y2".
+If neither is set, the image center is used as a foreground point.
+"""
+import os
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+
+sys.path.insert(0, "/opt/efficientsam")
+from efficient_sam.build_efficient_sam import build_efficient_sam
+
+
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+
+
+def parse_points():
+    raw = os.environ.get("POINTS", "").strip()
+    labels = os.environ.get("POINT_LABELS", "").strip()
+    if not raw:
+        return None, None
+    pts = [[float(v) for v in pair.split(",")] for pair in raw.split(";") if pair]
+    labs = [int(v) for v in labels.split(";") if v] if labels else [1] * len(pts)
+    return pts, labs
+
+
+def parse_box():
+    raw = os.environ.get("BOX", "").strip()
+    if not raw:
+        return None
+    return [float(v) for v in raw.split(",")]
+
+
+def list_images(path: Path):
+    if path.is_file():
+        return [path]
+    return sorted(p for p in path.rglob("*") if p.suffix.lower() in IMAGE_EXT)
+
+
+def save_mask(image_bgr, mask, dest: Path):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(dest.with_suffix(".png")), mask.astype(np.uint8) * 255)
+    overlay = image_bgr.copy()
+    overlay[mask.astype(bool)] = (0, 180, 255)
+    blended = cv2.addWeighted(image_bgr, 0.65, overlay, 0.35, 0)
+    cv2.imwrite(str(dest.with_name(dest.stem + "_overlay.jpg")), blended)
+
+
+def main():
+    weights = Path(os.environ.get("WEIGHTS", "/workspace/weights/efficientsam/efficient_sam_vitt.pt"))
+    if not weights.is_file():
+        raise SystemExit("WEIGHTS not found: " + str(weights))
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = build_efficient_sam(
+        encoder_patch_embed_dim=192,
+        encoder_num_heads=3,
+        checkpoint=str(weights),
+    ).to(device).eval()
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/efficientsam"))
+    images = list_images(src)
+    if not images:
+        raise SystemExit("no images in " + str(src))
+    points, labels = parse_points()
+    box = parse_box()
+    for path in images:
+        bgr = cv2.imread(str(path))
+        if bgr is None:
+            continue
+        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        tensor = torch.from_numpy(rgb).permute(2, 0, 1).float().div(255.0)[None].to(device)
+        height, width = bgr.shape[:2]
+        if box is not None:
+            query_pts = [[box[0], box[1]], [box[2], box[3]]]
+            query_labs = [2, 3]
+        elif points is not None:
+            query_pts = points
+            query_labs = labels
+        else:
+            query_pts = [[width / 2.0, height / 2.0]]
+            query_labs = [1]
+        pts = torch.tensor(query_pts, device=device)[None, None]
+        labs = torch.tensor(query_labs, device=device)[None, None]
+        with torch.inference_mode():
+            logits, iou = model(tensor, pts, labs)
+        best = int(torch.argmax(iou[0, 0]).item())
+        mask = (logits[0, 0, best] >= 0).cpu().numpy()
+        save_mask(bgr, mask, out / path.stem)
+        print(path.name, "iou", float(iou[0, 0, best]))
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/inference.py"]

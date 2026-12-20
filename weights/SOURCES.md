@@ -6,7 +6,7 @@
 Снимок Hugging Face кладётся так:
 
 ```bash
-huggingface-cli download Qwen/Qwen3-VL-2B-Instruct --local-dir weights/hf/Qwen/Qwen3-VL-2B-Instruct
+hf download Qwen/Qwen3-VL-2B-Instruct --local-dir weights/hf/Qwen/Qwen3-VL-2B-Instruct
 ```
 
 Контейнер сначала ищет этот каталог, и только если его нет, качает модель сам.
@@ -15,7 +15,8 @@ huggingface-cli download Qwen/Qwen3-VL-2B-Instruct --local-dir weights/hf/Qwen/Q
 | --- | --- | --- |
 | `detectron2/` | 3 | [`detectron2/SOURCES.txt`](detectron2/SOURCES.txt) |
 | `dfine/` | 1 | [`dfine/SOURCES.txt`](dfine/SOURCES.txt) |
-| `hf/` | 29 | [`hf/SOURCES.txt`](hf/SOURCES.txt) |
+| `efficientsam/` | 1 | [`efficientsam/SOURCES.txt`](efficientsam/SOURCES.txt) |
+| `hf/` | 32 | [`hf/SOURCES.txt`](hf/SOURCES.txt) |
 | `layoutparser/` | 2 | [`layoutparser/SOURCES.txt`](layoutparser/SOURCES.txt) |
 | `mm_grounding_dino/` | 1 | [`mm_grounding_dino/SOURCES.txt`](mm_grounding_dino/SOURCES.txt) |
 | `mmaction2/` | 2 | [`mmaction2/SOURCES.txt`](mmaction2/SOURCES.txt) |

@@ -1,14 +1,7 @@
 # =============================================================================
-# videomae_docker.dockerfile
-# VideoMAE (Apache 2.0) Ч self-supervised video understanding.
-#
-# „“ќ Ё“ќ:
-#   VideoMAE Ч masked autoencoder дл€ видео. ќбучаетс€ на неразмеченных видео,
-#   затем файн-тюнитс€ на action recognition.
-#   ¬ходит в MMAction2 [citation:6].
-#
-# ќ—ќЅ≈ЌЌќ—“№:
-#   Ёто тот же MMAction2, но с акцентом на VideoMAE V2 (CVPR'2023).
+# videomae_docker
+# VideoMAE (Apache 2.0) on MMAction2 v1.0.0.
+# Default checkpoint: vit-base VideoMAE fine-tuned on Kinetics-400.
 # =============================================================================
 
 FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
@@ -37,18 +30,23 @@ RUN pip install --no-cache-dir \
     matplotlib seaborn pandas scipy
 
 RUN mkdir -p /workspace/videos /workspace/runs /workspace/logs /workspace/work_dirs
+RUN rm -rf /workspace/mmaction2 && ln -s /workspace /workspace/mmaction2
 
-# “от же inference, что в MMAction2
 COPY <<'SHELL' /workspace/inference.sh
 #!/bin/bash
 set -e
+CONFIG=${CONFIG:-configs/recognition/videomae/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400.py}
+CHECKPOINT=${CHECKPOINT:-/workspace/weights/mmaction2/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400_20221013-860a3cd3.pth}
+VIDEO=${VIDEO:-/workspace/videos/input.mp4}
+LABEL_MAP=${LABEL_MAP:-tools/data/kinetics/label_map_k400.txt}
+OUTPUT=${OUTPUT:-/workspace/runs/videomae_demo.mp4}
 cd /workspace/mmaction2
 python demo/demo.py \
-    ${CONFIG} \
-    ${CHECKPOINT} \
-    ${VIDEO} \
-    --label-map ${LABEL_MAP:-tools/data/kinetics/label_map_k400.txt} \
-    --out-filename ${OUTPUT:-/workspace/runs/videomae_demo.mp4}
+    "${CONFIG}" \
+    "${CHECKPOINT}" \
+    "${VIDEO}" \
+    "${LABEL_MAP}" \
+    --out-filename "${OUTPUT}"
 SHELL
 RUN chmod +x /workspace/inference.sh
 

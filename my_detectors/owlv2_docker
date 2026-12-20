@@ -1,0 +1,101 @@
+# =============================================================================
+# owlv2_docker
+# OWLv2 (Google, Apache 2.0). Open-vocabulary boxes from a text list.
+# Default weights: google/owlv2-base-patch16-ensemble.
+# =============================================================================
+
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN pip install --no-cache-dir "transformers>=4.40" pillow opencv-python-headless
+
+ENV HF_HOME=/workspace/weights/hf \
+    MODEL_ID=google/owlv2-base-patch16-ensemble \
+    INPUT=/workspace/images \
+    OUTPUT=/workspace/runs/owlv2 \
+    TEXTS=object \
+    THRESHOLD=0.1
+
+RUN mkdir -p /workspace/images /workspace/runs /workspace/weights/hf
+
+COPY <<'PYTHON' /workspace/inference.py
+"""OWLv2 text-conditioned detection. Weight license: Apache 2.0.
+
+TEXTS is a comma-separated list, for example: scratch, red valve.
+"""
+import json
+import os
+from pathlib import Path
+
+import cv2
+import torch
+from PIL import Image
+from transformers import Owlv2ForObjectDetection, Owlv2Processor
+
+
+def resolve_model(model_id: str) -> str:
+    local = Path("/workspace/weights/hf") / model_id
+    if (local / "config.json").exists():
+        return str(local)
+    return model_id
+
+
+EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+
+
+def list_images(path: Path):
+    if path.is_file():
+        return [path]
+    return sorted(p for p in path.rglob("*") if p.suffix.lower() in EXTS)
+
+
+def main():
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model_id = resolve_model(os.environ.get("MODEL_ID", "google/owlv2-base-patch16-ensemble"))
+    processor = Owlv2Processor.from_pretrained(model_id)
+    model = Owlv2ForObjectDetection.from_pretrained(model_id).to(device).eval()
+    texts = [item.strip() for item in os.environ.get("TEXTS", "object").split(",") if item.strip()]
+    threshold = float(os.environ.get("THRESHOLD", "0.1"))
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/owlv2"))
+    out.mkdir(parents=True, exist_ok=True)
+    images = list_images(src)
+    if not images:
+        raise SystemExit("no images in " + str(src))
+    records = []
+    for path in images:
+        image = Image.open(path).convert("RGB")
+        inputs = processor(text=[texts], images=image, return_tensors="pt").to(device)
+        with torch.inference_mode():
+            outputs = model(**inputs)
+        target_sizes = torch.tensor([image.size[::-1]], device=device)
+        result = processor.post_process_object_detection(outputs=outputs, target_sizes=target_sizes, threshold=threshold)[0]
+        canvas = cv2.cvtColor(np_image(image), cv2.COLOR_RGB2BGR)
+        detections = []
+        for score, label, box in zip(result["scores"], result["labels"], result["boxes"]):
+            x1, y1, x2, y2 = [float(v) for v in box.tolist()]
+            name = texts[int(label)]
+            detections.append({"label": name, "score": float(score), "box": [x1, y1, x2, y2]})
+            cv2.rectangle(canvas, (int(x1), int(y1)), (int(x2), int(y2)), (0, 180, 255), 2)
+            cv2.putText(canvas, "%s %.2f" % (name, float(score)), (int(x1), max(0, int(y1) - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 180, 255), 1)
+        cv2.imwrite(str(out / (path.stem + ".jpg")), canvas)
+        records.append({"file": str(path), "detections": detections})
+        print(path.name, len(detections))
+    (out / "detections.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
+
+
+def np_image(image):
+    import numpy as np
+    return np.array(image)
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/inference.py"]

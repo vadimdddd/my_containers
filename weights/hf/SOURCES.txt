@@ -12,12 +12,15 @@ hf/depth-anything/Depth-Anything-V2-Large-hf/	https://huggingface.co/depth-anyth
 hf/depth-anything/Depth-Anything-V2-Metric-Indoor-Base-hf/	https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Indoor-Base-hf
 hf/depth-anything/Depth-Anything-V2-Metric-Outdoor-Base-hf/	https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Outdoor-Base-hf
 hf/depth-anything/Depth-Anything-V2-Small-hf/	https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf
+hf/facebook/dinov2-base/	https://huggingface.co/facebook/dinov2-base  # без pytorch_model.bin, берётся safetensors
 hf/facebook/sam2.1-hiera-base-plus/	https://huggingface.co/facebook/sam2.1-hiera-base-plus
 hf/facebook/sam2.1-hiera-large/	https://huggingface.co/facebook/sam2.1-hiera-large
 hf/facebook/sam2.1-hiera-small/	https://huggingface.co/facebook/sam2.1-hiera-small
+hf/google/owlv2-base-patch16-ensemble/	https://huggingface.co/google/owlv2-base-patch16-ensemble  # без pytorch_model.bin, берётся safetensors
 hf/google/siglip2-base-patch16-224/	https://huggingface.co/google/siglip2-base-patch16-224
 hf/google/siglip2-large-patch16-256/	https://huggingface.co/google/siglip2-large-patch16-256
 hf/Intel/dpt-beit-large-512/	https://huggingface.co/Intel/dpt-beit-large-512
+hf/Intel/zoedepth-nyu-kitti/	https://huggingface.co/Intel/zoedepth-nyu-kitti
 hf/Intel/dpt-swinv2-tiny-256/	https://huggingface.co/Intel/dpt-swinv2-tiny-256
 hf/lightonai/LightOnOCR-2-1B/	https://huggingface.co/lightonai/LightOnOCR-2-1B
 hf/lightonai/LightOnOCR-2-1B-base/	https://huggingface.co/lightonai/LightOnOCR-2-1B-base

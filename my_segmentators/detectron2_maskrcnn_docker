@@ -1,14 +1,7 @@
 # =============================================================================
-# detectron2_maskrcnn_docker.dockerfile
-# Detectron2 Mask R-CNN (Apache 2.0) — instance segmentation.
-#
-# ОТЛИЧИЕ ОТ SEMANTIC:
-#   Instance segmentation различает отдельные экземпляры объектов.
-#   Формат данных: COCO с полигонами (segmentation).
-#   Метрика: mask AP (не mIoU).
-#
-# СОВМЕСТИМОСТЬ ВЕРСИЙ:
-#   Detectron2 v0.6 + torch 1.10.0 + cu113.
+# detectron2_maskrcnn_docker
+# Detectron2 Mask R-CNN (Apache 2.0): instance segmentation.
+# Pipeline: convert LabelMe polygons, train, test mask AP, export ONNX, plots.
 # =============================================================================
 
 FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
@@ -27,12 +20,11 @@ RUN pip install --no-cache-dir detectron2 -f \
     https://dl.fbaipublicfiles.com/detectron2/wheels/cu113/torch1.10/index.html
 
 RUN pip install --no-cache-dir \
-    pycocotools supervision opencv-python-headless \
+    pycocotools supervision scikit-learn opencv-python-headless \
     onnx onnxruntime matplotlib seaborn pandas scipy
 
-RUN mkdir -p /workspace/datasets /workspace/output /workspace/logs /workspace/logs/plots
+RUN mkdir -p /workspace/datasets /workspace/output /workspace/logs /workspace/logs/plots /workspace/runs/onnx
 
-# Конвертация LabelMe > COCO с полигонами
 COPY <<'PYTHON' /workspace/00_convert.py
 """LabelMe polygons to COCO instance annotations."""
 import json
@@ -91,12 +83,7 @@ def write_split(json_files, labels, split):
         data = json.loads(json_path.read_text(encoding="utf-8"))
         width = int(data.get("imageWidth") or 0)
         height = int(data.get("imageHeight") or 0)
-        images.append({
-            "id": img_id,
-            "file_name": dest.name,
-            "width": width,
-            "height": height,
-        })
+        images.append({"id": img_id, "file_name": dest.name, "width": width, "height": height})
         for shape in data.get("shapes", []):
             label = shape.get("label")
             if label not in labels:
@@ -134,11 +121,16 @@ def main():
     if not files:
         raise SystemExit("no LabelMe json in " + str(DATASETS_DIR))
     if len(files) == 1:
-        train_files, val_files = files, files
+        train_files, rest = files, files
     else:
-        train_files, val_files = train_test_split(files, test_size=SPLIT_SIZE, random_state=RANDOM_STATE)
+        train_files, rest = train_test_split(files, test_size=SPLIT_SIZE, random_state=RANDOM_STATE)
+    if len(rest) == 1:
+        val_files, test_files = rest, rest
+    else:
+        val_files, test_files = train_test_split(rest, test_size=0.5, random_state=RANDOM_STATE)
     write_split(train_files, labels, "train")
     write_split(val_files, labels, "valid")
+    write_split(test_files, labels, "test")
 
 
 if __name__ == "__main__":
@@ -146,26 +138,27 @@ if __name__ == "__main__":
 PYTHON
 
 COPY <<'PYTHON' /workspace/01_train.py
-import os, time
+import os
 from detectron2.engine import DefaultTrainer
 from detectron2.config import get_cfg
 from detectron2 import model_zoo
 from detectron2.data.datasets import register_coco_instances
 
-COCO_DIR = "/workspace/datasets/coco"
-OUTPUT_DIR = "/workspace/output"
+COCO_DIR = os.environ.get("COCO_DIR", "/workspace/datasets/coco")
+OUTPUT_DIR = os.environ.get("OUTPUT_DIR", "/workspace/output")
 NUM_CLASSES = int(os.environ.get("NUM_CLASSES", "3"))
+MODEL = os.environ.get("MODEL_CFG", "COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml")
 
 register_coco_instances("mydata_train", {}, f"{COCO_DIR}/train/_annotations.coco.json", f"{COCO_DIR}/train")
 register_coco_instances("mydata_valid", {}, f"{COCO_DIR}/valid/_annotations.coco.json", f"{COCO_DIR}/valid")
 
 cfg = get_cfg()
-cfg.merge_from_file(model_zoo.get_config_file("COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml"))
+cfg.merge_from_file(model_zoo.get_config_file(MODEL))
 cfg.DATASETS.TRAIN = ("mydata_train",)
 cfg.DATASETS.TEST = ("mydata_valid",)
 cfg.DATALOADER.NUM_WORKERS = 2
 local_weights = "/workspace/weights/detectron2/mask_rcnn_R_50_FPN_3x/model_final_f10217.pkl"
-cfg.MODEL.WEIGHTS = local_weights if os.path.isfile(local_weights) else model_zoo.get_checkpoint_url("COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml")
+cfg.MODEL.WEIGHTS = local_weights if os.path.isfile(local_weights) else model_zoo.get_checkpoint_url(MODEL)
 cfg.SOLVER.IMS_PER_BATCH = int(os.environ.get("BATCH", "2"))
 cfg.SOLVER.BASE_LR = 0.00025
 cfg.SOLVER.MAX_ITER = int(os.environ.get("MAX_ITER", "30000"))
@@ -178,11 +171,224 @@ trainer.resume_or_load(resume=False)
 trainer.train()
 PYTHON
 
+COPY <<'PYTHON' /workspace/02_test_pth.py
+import json
+import os
+import pickle
+from detectron2.config import get_cfg
+from detectron2 import model_zoo
+from detectron2.data.datasets import register_coco_instances
+from detectron2.data import build_detection_test_loader
+from detectron2.evaluation import COCOEvaluator, inference_on_dataset
+from detectron2.modeling import build_model
+from detectron2.checkpoint import DetectionCheckpointer
+
+COCO_DIR = os.environ.get("COCO_DIR", "/workspace/datasets/coco")
+OUTPUT_DIR = os.environ.get("OUTPUT_DIR", "/workspace/output")
+NUM_CLASSES = int(os.environ.get("NUM_CLASSES", "3"))
+MODEL = os.environ.get("MODEL_CFG", "COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml")
+WEIGHTS = os.environ.get("WEIGHTS", os.path.join(OUTPUT_DIR, "model_final.pth"))
+
+register_coco_instances("mydata_test", {}, f"{COCO_DIR}/test/_annotations.coco.json", f"{COCO_DIR}/test")
+cfg = get_cfg()
+cfg.merge_from_file(model_zoo.get_config_file(MODEL))
+cfg.MODEL.WEIGHTS = WEIGHTS
+cfg.MODEL.ROI_HEADS.NUM_CLASSES = NUM_CLASSES
+cfg.MODEL.ROI_HEADS.SCORE_THRESH_TEST = 0.05
+model = build_model(cfg)
+DetectionCheckpointer(model).load(WEIGHTS)
+model.eval()
+evaluator = COCOEvaluator("mydata_test", cfg, False, output_dir="/workspace/logs")
+loader = build_detection_test_loader(cfg, "mydata_test")
+results = inference_on_dataset(model, loader, evaluator)
+with open("/workspace/logs/02_test_pth.log", "a", encoding="utf-8") as handle:
+    handle.write(json.dumps(results, indent=2) + "\n")
+with open("/workspace/logs/plots/coco_eval.pkl", "wb") as handle:
+    pickle.dump({"results": results}, handle)
+print(results)
+PYTHON
+
+COPY <<'PYTHON' /workspace/03_export_onnx.py
+import os
+import torch
+from detectron2.config import get_cfg
+from detectron2 import model_zoo
+from detectron2.modeling import build_model
+from detectron2.checkpoint import DetectionCheckpointer
+
+NUM_CLASSES = int(os.environ.get("NUM_CLASSES", "3"))
+MODEL = os.environ.get("MODEL_CFG", "COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml")
+WEIGHTS = os.environ.get("WEIGHTS", "/workspace/output/model_final.pth")
+ONNX_PATH = os.environ.get("ONNX_PATH", "/workspace/runs/onnx/model.onnx")
+IMG_SIZE = int(os.environ.get("IMG_SIZE", "640"))
+os.makedirs(os.path.dirname(ONNX_PATH), exist_ok=True)
+
+cfg = get_cfg()
+cfg.merge_from_file(model_zoo.get_config_file(MODEL))
+cfg.MODEL.WEIGHTS = WEIGHTS
+cfg.MODEL.ROI_HEADS.NUM_CLASSES = NUM_CLASSES
+model = build_model(cfg)
+DetectionCheckpointer(model).load(WEIGHTS)
+model.eval()
+device = "cuda" if torch.cuda.is_available() else "cpu"
+model.to(device)
+
+class Wrapper(torch.nn.Module):
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    def forward(self, x):
+        outputs = self.model([{"image": x[0]}])
+        inst = outputs[0]["instances"]
+        return inst.pred_boxes.tensor, inst.scores, inst.pred_classes, inst.pred_masks
+
+dummy = torch.randn(1, 3, IMG_SIZE, IMG_SIZE, device=device)
+wrapper = Wrapper(model).to(device)
+torch.onnx.export(
+    wrapper, dummy, ONNX_PATH,
+    input_names=["input"],
+    output_names=["boxes", "scores", "labels", "masks"],
+    opset_version=13,
+    dynamic_axes={"input": {2: "h", 3: "w"}},
+)
+print("ONNX exported:", ONNX_PATH)
+PYTHON
+
+COPY <<'PYTHON' /workspace/04_test_onnx.py
+import os
+import pickle
+import time
+import cv2
+import numpy as np
+import onnxruntime as ort
+from pathlib import Path
+from pycocotools.coco import COCO
+from pycocotools.cocoeval import COCOeval
+
+ONNX_PATH = os.environ.get("ONNX_PATH", "/workspace/runs/onnx/model.onnx")
+COCO_DIR = os.environ.get("COCO_DIR", "/workspace/datasets/coco")
+dataset = os.path.join(COCO_DIR, "test", "_annotations.coco.json")
+images = os.path.join(COCO_DIR, "test")
+session = ort.InferenceSession(ONNX_PATH, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+input_name = session.get_inputs()[0].name
+coco = COCO(dataset)
+results = []
+for img_id in coco.getImgIds():
+    info = coco.loadImgs(img_id)[0]
+    img = cv2.imread(str(Path(images) / info["file_name"]))
+    if img is None:
+        continue
+    resized = cv2.resize(img, (640, 640))
+    rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32)
+    mean = np.array([123.675, 116.28, 103.53], dtype=np.float32)
+    std = np.array([58.395, 57.12, 57.375], dtype=np.float32)
+    rgb = (rgb - mean) / std
+    inp = np.expand_dims(rgb.transpose(2, 0, 1), axis=0)
+    boxes, scores, labels, _masks = session.run(None, {input_name: inp})
+    scale_x = info["width"] / 640.0
+    scale_y = info["height"] / 640.0
+    for box, score, label in zip(boxes, scores, labels):
+        if float(score) < 0.05:
+            continue
+        x1, y1, x2, y2 = [float(v) for v in box]
+        results.append({
+            "image_id": img_id,
+            "category_id": int(label) + 1,
+            "bbox": [x1 * scale_x, y1 * scale_y, (x2 - x1) * scale_x, (y2 - y1) * scale_y],
+            "score": float(score),
+        })
+if results:
+    coco_dt = coco.loadRes(results)
+    ev = COCOeval(coco, coco_dt, "bbox")
+    ev.evaluate(); ev.accumulate(); ev.summarize()
+    os.makedirs("/workspace/logs/plots", exist_ok=True)
+    with open("/workspace/logs/plots/coco_eval.pkl", "wb") as handle:
+        pickle.dump({"coco_eval": ev, "results": results}, handle)
+    print("mAP", float(ev.stats[0]))
+else:
+    print("WARN: no detections")
+PYTHON
+
+COPY <<'PYTHON' /workspace/05_plots.py
+import os
+import pickle
+import re
+from pathlib import Path
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+PLOTS_DIR = "/workspace/logs/plots"
+os.makedirs(PLOTS_DIR, exist_ok=True)
+
+def plot_training_curves(log_path):
+    if not Path(log_path).exists():
+        print("[SKIP]", log_path)
+        return
+    steps, losses = [], []
+    with open(log_path, encoding="utf-8", errors="ignore") as handle:
+        for line in handle:
+            match = re.search(r"iter:\s*(\d+).*total_loss:\s*([\d.]+)", line)
+            if match:
+                steps.append(int(match.group(1)))
+                losses.append(float(match.group(2)))
+    if not steps:
+        print("[SKIP] no Detectron2 loss lines")
+        return
+    plt.figure(figsize=(10, 6))
+    plt.plot(steps, losses)
+    plt.xlabel("iter"); plt.ylabel("total_loss"); plt.grid(alpha=0.3)
+    out = f"{PLOTS_DIR}/01_training_curves.png"
+    plt.savefig(out, dpi=150); plt.close()
+    print("[OK]", out)
+
+def plot_pr_curves(coco_eval):
+    precision = coco_eval.eval["precision"]
+    recall = coco_eval.eval["recall"]
+    p = precision[:, :, 0, -1]
+    r = recall[:, 0, -1]
+    plt.figure(figsize=(10, 8))
+    for k in range(p.shape[1]):
+        if r[k] > 0 or p[k].max() > 0:
+            plt.plot(r[k], p[k], label=f"class_{k}")
+    plt.xlabel("Recall"); plt.ylabel("Precision"); plt.grid(alpha=0.3); plt.legend(fontsize=8)
+    out = f"{PLOTS_DIR}/02_pr_curves.png"
+    plt.savefig(out, dpi=150); plt.close()
+    print("[OK]", out)
+
+if __name__ == "__main__":
+    mode = os.environ.get("PLOT_MODE", "test")
+    if mode == "train":
+        plot_training_curves(os.environ.get("TRAIN_LOG", "/workspace/logs/01_train.log"))
+    else:
+        pkl = Path(f"{PLOTS_DIR}/coco_eval.pkl")
+        if pkl.exists():
+            with open(pkl, "rb") as handle:
+                data = pickle.load(handle)
+            if "coco_eval" in data:
+                plot_pr_curves(data["coco_eval"])
+PYTHON
+
 COPY <<'SHELL' /workspace/pipeline.sh
 #!/bin/bash
 set -e
-python /workspace/00_convert.py
-python /workspace/01_train.py
+MASTER_LOG=/workspace/logs/00_pipeline.log
+mkdir -p /workspace/logs /workspace/logs/plots /workspace/runs/onnx /workspace/output
+log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [PIPELINE] $1" | tee -a $MASTER_LOG; }
+trap 'log "FAILED at step ${CURRENT_STEP}"; exit 1' ERR
+export ONNX_PATH=${ONNX_PATH:-/workspace/runs/onnx/model.onnx}
+export WEIGHTS=${WEIGHTS:-/workspace/output/model_final.pth}
+log "Mask R-CNN pipeline START"
+CURRENT_STEP="0/6 CONVERT"; python /workspace/00_convert.py 2>&1 | tee -a /workspace/logs/00_convert.log
+CURRENT_STEP="1/6 TRAIN"; python /workspace/01_train.py 2>&1 | tee -a /workspace/logs/01_train.log
+PLOT_MODE=train python /workspace/05_plots.py 2>&1 | tee -a $MASTER_LOG
+CURRENT_STEP="2/6 TEST PTH"; python /workspace/02_test_pth.py 2>&1 | tee -a /workspace/logs/02_test_pth.log
+CURRENT_STEP="3/6 EXPORT"; python /workspace/03_export_onnx.py 2>&1 | tee -a /workspace/logs/03_export.log
+CURRENT_STEP="4/6 TEST ONNX"; python /workspace/04_test_onnx.py 2>&1 | tee -a /workspace/logs/04_test_onnx.log
+CURRENT_STEP="5/6 PLOTS"; python /workspace/05_plots.py 2>&1 | tee -a $MASTER_LOG
+log "Pipeline COMPLETE"
 SHELL
 RUN chmod +x /workspace/pipeline.sh
 

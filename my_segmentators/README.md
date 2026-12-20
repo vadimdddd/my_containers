@@ -1,6 +1,6 @@
-# CV Segmentation Pipeline: 9 моделей для сегментации
+# CV Segmentation Pipeline: 10 моделей для сегментации
 
-Девять Docker-контейнеров для задач сегментации с **permissive-лицензиями**, позволяющими коммерческое использование без раскрытия кода.
+Десять Docker-контейнеров для задач сегментации с **permissive-лицензиями**, позволяющими коммерческое использование без раскрытия кода.
 
 Каждый контейнер — это **полностью автоматический пайплайн**:
 ```text
@@ -26,6 +26,7 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 - [Detectron2 Mask R-CNN](#detectron2-mask-r-cnn)
 - [MONAI](#monai)
 - [SAM 2](#sam-2)
+- [EfficientSAM](#efficientsam)
 - [RF-DETR-Seg](#rf-detr-seg)
 - [Какую модель выбирать](#какую-модель-выбирать)
 - [Описание блоков кода](#описание-блоков-кода)
@@ -47,7 +48,8 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 | 6 | **Detectron2 Mask R-CNN** | Instance | Apache 2.0 | ⚡ | mask AP | Различение экземпляров |
 | 7 | **MONAI** | Medical 3D | Apache 2.0 | — | Dice | Медицина (DICOM/NIfTI) |
 | 8 | **SAM 2** | Маска по точке, рамке и видео | Apache 2.0 | зависит от размера | качество маски | Классы учить не нужно, объект показывают точкой или рамкой |
-| 9 | **RF-DETR-Seg** | Instance, готовые классы COCO | Apache 2.0 | Nano быстрее, 2XL точнее | mask AP 40.3–49.9 | Свои классы — через WEIGHTS после дообучения |
+| 9 | **EfficientSAM** | Маска по точке или рамке | Apache 2.0 | легче SAM 2 | качество маски | Один кадр, чекпоинт Ti |
+| 10 | **RF-DETR-Seg** | Instance, готовые классы COCO | Apache 2.0 | Nano быстрее, 2XL точнее | mask AP 40.3–49.9 | Свои классы — через WEIGHTS после дообучения |
 
 ---
 
@@ -71,9 +73,9 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 - Автономное вождение (дорога, разметка, препятствия).
 - Аэрофотосъёмка (здания, растительность, вода).
 
-### Маска по подсказке (SAM 2)
+### Маска по подсказке (SAM 2, EfficientSAM)
 
-**Что делает:** вырезает объект, который показали точкой или рамкой, и ведёт эту маску по видео.
+**Что делает:** вырезает объект, который показали точкой или рамкой. SAM 2 ещё ведёт эту маску по видео. EfficientSAM-Ti легче и работает по одному кадру.
 
 **Когда использовать:** класса в обучении нет, оператор или предыдущий детектор указывает, что вырезать.
 
@@ -120,6 +122,7 @@ convert → train → test .pth → export .onnx → test .onnx → plots
 ├── detectron2_maskrcnn_docker # Mask R-CNN (Apache 2.0)
 ├── monai_docker # MONAI (Apache 2.0)
 ├── sam2_docker # SAM 2 (Apache 2.0)
+├── efficientsam_docker # EfficientSAM (Apache 2.0)
 ├── rfdetr_seg_docker # RF-DETR-Seg (Apache 2.0)
 ├── README.md
 │
@@ -493,7 +496,14 @@ MONAI включается в README для полноты картины — е
 ```bash
 docker build -f monai_docker -t monai .
 
-docker run --gpus all --ipc host --net host monai
+docker run --rm --gpus all --ipc host \
+  -v $(pwd)/datasets:/workspace/datasets \
+  -v $(pwd)/output:/workspace/output \
+  -v $(pwd)/runs:/workspace/runs \
+  -v $(pwd)/logs:/workspace/logs \
+  -e NUM_CLASSES=3 \
+  -e EPOCHS=20 \
+  monai
 ```
 
 ### Особенности запуска
@@ -520,6 +530,22 @@ docker run --rm --gpus all --shm-size=8g \
   -e POINTS="320,240" -e POINT_LABELS="1" \
   sam2
 ```
+
+## EfficientSAM
+
+Лицензия: Apache 2.0. Маска по точке или рамке на одном кадре. Код закреплён на коммите `d525f622e6f640acf5a0fc37c7ca1f243da5bde0`. Веса: `weights/efficientsam/efficient_sam_vitt.pt`.
+
+```bash
+docker build -f efficientsam_docker -t efficientsam .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  -e POINTS="320,240" -e POINT_LABELS="1" \
+  efficientsam
+```
+
+`BOX="x1,y1,x2,y2"` тоже принимается. Если подсказки нет, берётся центр кадра. Видео ведёт SAM 2.
 
 ## RF-DETR-Seg
 
@@ -558,6 +584,7 @@ docker run --rm --gpus all --shm-size=8g \
 | Instance на своих классах, обучение с нуля коллекции | Detectron2 Mask R-CNN |
 | Instance на классах COCO без своего обучения | RF-DETR-Seg |
 | Маска по точке, рамке или видео | SAM 2 |
+| Маска по точке или рамке на одном кадре, легче | EfficientSAM |
 | Медицинская 3D-сегментация | MONAI |
 | Semantic и instance одной моделью | Mask2Former |
 
@@ -566,11 +593,11 @@ docker run --rm --gpus all --shm-size=8g \
 | --- | --- | --- |
 | Каждый пиксель своего класса | DeepLabV3+, SegFormer, Mask2Former, PIDNet, U-Net | PIDNet берут ради FPS. DeepLabV3+ держит границу. SegFormer и Mask2Former сильнее на сложной сцене. Mask2Former ещё отделяет экземпляры. U-Net рассчитан на малую выборку. |
 | Посчитать объекты и дать маску | Mask R-CNN, RF-DETR-Seg, Mask2Former | Mask R-CNN учится на своём COCO с полигонами и проходит двухстадийный пайплайн коллекции до ONNX. RF-DETR-Seg сразу работает на готовых весах COCO, без NMS, размер выбирается от Nano до 2XL. Mask2Former закрывает semantic, instance и panoptic, обучение тяжелее. |
-| Вырезать один показанный объект | SAM 2 и RF-DETR-Seg | SAM 2 не знает классов: нужна точка или рамка, зато есть видео. RF-DETR-Seg сам находит все экземпляры известных классов и точку не просит. |
+| Вырезать один показанный объект | SAM 2, EfficientSAM и RF-DETR-Seg | SAM 2 и EfficientSAM не знают классов: нужна точка или рамка. SAM 2 ещё ведёт маску по видео. EfficientSAM-Ti легче на одном кадре. RF-DETR-Seg сам находит все экземпляры известных классов и точку не просит. |
 | Медицина | U-Net и MONAI | U-Net — 2D-снимок. MONAI — объём DICOM или NIfTI. |
 
 ### По лицензии
-Все девять контейнеров — Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
+Все десять контейнеров — Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
 
 ## Описание блоков кода
 Все контейнеры (кроме MONAI) следуют единой структуре.
@@ -744,6 +771,7 @@ docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
 | Detectron2 Mask R-CNN | Apache 2.0 | Apache 2.0 | ✅ | Да |
 | MONAI | Apache 2.0 | Apache 2.0 | ✅ | Да |
 | SAM 2 | Apache 2.0 | Apache 2.0 | ✅ | Да |
+| EfficientSAM | Apache 2.0 | Apache 2.0 | ✅ | Да |
 | RF-DETR-Seg | Apache 2.0 | Apache 2.0 | ✅ | Да |
 
-Все девять контейнеров можно использовать в закрытых коммерческих продуктах без юридических рисков.
+Все десять контейнеров можно использовать в закрытых коммерческих продуктах без юридических рисков.

@@ -1,0 +1,116 @@
+# =============================================================================
+# dinov2_docker
+# DINOv2 (Meta, Apache 2.0). Image embeddings and similar-frame search.
+# Default weights: facebook/dinov2-base. DINOv3 is not included.
+# =============================================================================
+
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN pip install --no-cache-dir "transformers>=4.40" pillow numpy
+
+ENV HF_HOME=/workspace/weights/hf \
+    MODEL_ID=facebook/dinov2-base \
+    INPUT=/workspace/images \
+    QUERIES=/workspace/queries \
+    OUTPUT=/workspace/runs/dinov2 \
+    MODE=embed
+
+RUN mkdir -p /workspace/images /workspace/queries /workspace/runs /workspace/weights/hf
+
+COPY <<'PYTHON' /workspace/inference.py
+"""DINOv2 embeddings. Weight license: Apache 2.0.
+
+MODE=embed   writes one L2-normalized CLS vector per image (.npy) and index.json.
+MODE=search  ranks images in INPUT against QUERIES by cosine similarity.
+"""
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import torch
+from PIL import Image
+from transformers import AutoImageProcessor, AutoModel
+
+
+def resolve_model(model_id: str) -> str:
+    local = Path("/workspace/weights/hf") / model_id
+    if (local / "config.json").exists():
+        return str(local)
+    return model_id
+
+
+EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+
+
+def list_images(path: Path):
+    if path.is_file():
+        return [path]
+    if not path.exists():
+        return []
+    return sorted(p for p in path.rglob("*") if p.suffix.lower() in EXTS)
+
+
+def l2(x):
+    return x / x.norm(dim=-1, keepdim=True).clamp(min=1e-8)
+
+
+def main():
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model_id = resolve_model(os.environ.get("MODEL_ID", "facebook/dinov2-base"))
+    model = AutoModel.from_pretrained(model_id).to(device).eval()
+    processor = AutoImageProcessor.from_pretrained(model_id)
+    mode = os.environ.get("MODE", "embed")
+    src = Path(os.environ.get("INPUT", "/workspace/images"))
+    queries = Path(os.environ.get("QUERIES", "/workspace/queries"))
+    out = Path(os.environ.get("OUTPUT", "/workspace/runs/dinov2"))
+    out.mkdir(parents=True, exist_ok=True)
+    images = list_images(src)
+    if not images:
+        raise SystemExit("no images in " + str(src))
+
+    def image_vec(path: Path):
+        image = Image.open(path).convert("RGB")
+        inputs = processor(images=image, return_tensors="pt").to(device)
+        with torch.inference_mode():
+            hidden = model(**inputs).last_hidden_state[:, 0]
+        return l2(hidden)[0].cpu()
+
+    gallery = []
+    index = []
+    for path in images:
+        vec = image_vec(path)
+        gallery.append(vec)
+        np.save(out / (path.stem + ".npy"), vec.numpy())
+        index.append({"file": str(path), "vector": path.stem + ".npy"})
+    (out / "index.json").write_text(json.dumps(index, indent=2), encoding="utf-8")
+    if mode != "search":
+        print("wrote", len(index), "embeddings to", out)
+        return
+    query_images = list_images(queries)
+    if not query_images:
+        raise SystemExit("MODE=search needs images in " + str(queries))
+    gallery_mat = torch.stack(gallery)
+    ranking = []
+    for query in query_images:
+        scores = (gallery_mat @ image_vec(query)).tolist()
+        order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
+        ranking.append({
+            "query": str(query),
+            "matches": [{"file": index[i]["file"], "score": scores[i]} for i in order[:20]],
+        })
+    (out / "search.json").write_text(json.dumps(ranking, indent=2), encoding="utf-8")
+    print("wrote", out / "search.json")
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/inference.py"]

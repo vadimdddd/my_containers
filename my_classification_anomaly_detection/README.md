@@ -1,14 +1,15 @@
 # CV Classification & Anomaly Detection & Generation Pipeline
-Пять Docker-контейнеров для задач классификации, поиска аномалий и генерации изображений.
+Шесть Docker-контейнеров для задач классификации, поиска аномалий и генерации изображений.
 
 ## Обзор
 | # | Модель | Задача | Лицензия | Особенность |
 | --- | --- | --- | --- | --- |
 | 1 | timm | Классификация | Apache 2.0 | 800+ моделей, простой API |
 | 2 | MMPretrain | Классификация | Apache 2.0 | Модульный конструктор |
-| 3 | Anomalib | Anomaly detection | Apache 2.0 | 15+ алгоритмов, PatchCore |
-| 4 | PatchCore | Anomaly detection | Apache 2.0 | Standalone, WideResNet-50 |
-| 5 | BigGAN | Class-conditional генерация | MIT | FID 36.94, ImageNet |
+| 3 | DINOv2 | Эмбеддинг и поиск похожего кадра | Apache 2.0 | Без текстовых меток, facebook/dinov2-base |
+| 4 | Anomalib | Anomaly detection | Apache 2.0 | 15+ алгоритмов, PatchCore |
+| 5 | PatchCore | Anomaly detection | Apache 2.0 | Standalone, WideResNet-50 |
+| 6 | BigGAN | Class-conditional генерация | MIT | FID 36.94, ImageNet |
 
 ## timm
 Лицензия: Apache 2.0.
@@ -39,6 +40,23 @@ docker build -f mmpretrain_docker -t mmpretrain .
 docker run ... -e CONFIG=configs/resnet/resnet50_8xb32_in1k.py mmpretrain
 ```
 Когда выбирать: если ты уже в OpenMMLab, нужна модульность.
+
+## DINOv2
+Лицензия: Apache 2.0 на код и на веса `facebook/dinov2-base`. DINOv3 в коллекцию не входит.
+
+Что это: визуальный энкодер. `MODE=embed` пишет L2-нормализованный вектор кадра. `MODE=search` сравнивает кадры из `INPUT` с кадрами из `QUERIES`.
+
+```bash
+docker build -f dinov2_docker -t dinov2 .
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/images:/workspace/images \
+  -v /path/to/queries:/workspace/queries \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  -e MODE=search \
+  dinov2
+```
+Когда выбирать: нужен похожий кадр по внешнему виду, без текстовой метки. Если класс задаётся названием, бери SigLIP 2.
 
 ## Anomalib
 Лицензия: Apache 2.0.
@@ -128,6 +146,7 @@ Baseline для сравнения с diffusion-моделями.
 | Классификация: быстрый прототип | timm |
 | Классификация: OpenMMLab | MMPretrain |
 | Класс по названию, без папок с фото | `my_vlm/siglip2_docker` |
+| Похожий кадр без текстовой метки | DINOv2 |
 | Anomaly detection: production | Anomalib |
 | Anomaly detection: кастомизация | PatchCore standalone |
 | Class-conditional генерация | BigGAN |
@@ -138,6 +157,7 @@ Baseline для сравнения с diffusion-моделями.
 | --- | --- | --- |
 | Класс по размеченным папкам | timm и MMPretrain | timm быстрее собрать: одна переменная `MODEL_NAME` и сотни архитектур, на диске уже есть ResNet-50. MMPretrain нужен, когда классификатор должен жить в тех же конфигах, что и остальные модели OpenMMLab. |
 | Класс без обучающих фото | SigLIP 2 | Сравнивает кадр с текстовой меткой. timm и MMPretrain без своих примеров класс не выучат. |
+| Похожий кадр | SigLIP 2 и DINOv2 | SigLIP 2 умеет и текст, и поиск. DINOv2 ищет только по визуальному сходству. |
 | Брак по нормальным кадрам | Anomalib и PatchCore | Anomalib — набор алгоритмов и готовый production-контур. Отдельный PatchCore берут, когда нужно править сам алгоритм на WideResNet-50. |
 | Добавить картинки класса | BigGAN, FLUX.2, SDXL | BigGAN генерирует по номеру класса ImageNet. FLUX.2 и SDXL генерируют по тексту и лежат в папке генерации. |
 
@@ -146,7 +166,8 @@ Baseline для сравнения с diffusion-моделями.
 | --- | --- | --- |
 | timm | Apache 2.0 | ✅ Да |
 | MMPretrain | Apache 2.0 | ✅ Да |
+| DINOv2 | Apache 2.0 | ✅ Да |
 | Anomalib | Apache 2.0 | ✅ Да |
 | PatchCore | Apache 2.0 | ✅ Да |
 | BigGAN | MIT | ✅ Да |
-Все пять — permissive (MIT или Apache 2.0). Коммерческое использование разрешено без раскрытия кода.
+Все шесть — permissive (MIT или Apache 2.0). Коммерческое использование разрешено без раскрытия кода.

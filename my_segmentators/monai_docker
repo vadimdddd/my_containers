@@ -1,18 +1,7 @@
 # =============================================================================
-# monai_docker.dockerfile
-# MONAI (Apache 2.0) — медицинская сегментация (3D/2D).
-#
-# ВАЖНО:
-#   MONAI — это НЕ semantic segmentation на 2D-изображениях в том же смысле,
-#   что DeepLabV3+ или U-Net. Это фреймворк для медицинской визуализации:
-#   - 3D-данные (DICOM, NIfTI)
-#   - 3D-архитектуры (UNETR, SwinUNETR)
-#   - Специализированные метрики (Dice, Hausdorff)
-#   - Трансформы для медицинских данных
-#
-#   Для промышленного CV на 2D-изображениях используйте MMSegmentation.
-#
-# БАЗОВЫЙ ОБРАЗ: NGC PyTorch 24.08 (CUDA 12.x)
+# monai_docker
+# MONAI (Apache 2.0): 3D medical segmentation on NIfTI volumes.
+# Train UNETR, then write predicted masks. Training is started only by the user.
 # =============================================================================
 
 FROM nvcr.io/nvidia/pytorch:24.08-py3
@@ -23,53 +12,238 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
-# MONAI устанавливается из исходников или через pip
-# Для стабильности используем pip-версию
 RUN pip install --no-cache-dir monai[all]
 
-# MONAI-specific зависимости
 RUN pip install --no-cache-dir \
     nibabel pydicom itk itk-io \
     matplotlib seaborn pandas scipy
 
-RUN mkdir -p /workspace/datasets /workspace/output /workspace/logs /workspace/logs/plots
+RUN mkdir -p /workspace/datasets /workspace/output /workspace/logs /workspace/logs/plots /workspace/runs
 
-# Скрипт для медицинских данных (DICOM/NIfTI)
 COPY <<'PYTHON' /workspace/01_train_monai.py
-"""
-MONAI training для медицинской сегментации.
-Формат данных: NIfTI или DICOM.
-"""
+"""Train UNETR on paired NIfTI volumes. Does not download extra weights."""
 import os
+from pathlib import Path
+
 import torch
-from monai.networks.nets import UNETR, SwinUNETR
-from monai.losses import DiceLoss
+from monai.data import DataLoader, Dataset, decollate_batch
+from monai.losses import DiceCELoss
 from monai.metrics import DiceMetric
-from monai.data import Dataset, DataLoader
-from monai.transforms import Compose, LoadImaged, EnsureChannelFirstd, ScaleIntensityd, RandSpatialCropd
-
-# Пример пайплайна для 3D-данных
-train_transforms = Compose([
-    LoadImaged(keys=["image", "label"]),
-    EnsureChannelFirstd(keys=["image", "label"]),
-    ScaleIntensityd(keys=["image"]),
-    RandSpatialCropd(keys=["image", "label"], roi_size=(96, 96, 96), random_size=False),
-])
-
-# UNETR для 3D-сегментации
-model = UNETR(
-    in_channels=1,
-    out_channels=int(os.environ.get("NUM_CLASSES", "3")),
-    img_size=(96, 96, 96),
-    feature_size=16,
-    hidden_size=768,
-    mlp_dim=3072,
-    num_heads=12,
-    norm_name="instance",
+from monai.networks.nets import UNETR
+from monai.transforms import (
+    Compose,
+    EnsureChannelFirstd,
+    LoadImaged,
+    RandSpatialCropd,
+    ScaleIntensityd,
 )
 
-print("MONAI model initialized:", model.__class__.__name__)
-print("Для использования: подготовьте NIfTI/DICOM данные и запустите обучение")
+
+DATASETS_DIR = Path(os.environ.get("DATASETS_DIR", "/workspace/datasets"))
+OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", "/workspace/output"))
+NUM_CLASSES = int(os.environ.get("NUM_CLASSES", "3"))
+EPOCHS = int(os.environ.get("EPOCHS", "20"))
+BATCH = int(os.environ.get("BATCH", "1"))
+ROI = int(os.environ.get("ROI", "96"))
+
+
+def volume_pairs():
+    roots = [DATASETS_DIR, DATASETS_DIR / "medical"]
+    pairs = []
+    for root in roots:
+        image_dirs = [root / "images", root / "imagesTr"]
+        label_dirs = [root / "labels", root / "labelsTr"]
+        for image_dir, label_dir in zip(image_dirs, label_dirs):
+            if not image_dir.is_dir() or not label_dir.is_dir():
+                continue
+            for image in sorted(image_dir.glob("*.nii*")):
+                stem = image.name.replace(".nii.gz", "").replace(".nii", "")
+                label = None
+                for candidate in (
+                    label_dir / image.name,
+                    label_dir / (stem + ".nii.gz"),
+                    label_dir / (stem + ".nii"),
+                    label_dir / (stem.replace("_0000", "") + ".nii.gz"),
+                ):
+                    if candidate.is_file():
+                        label = candidate
+                        break
+                if label is not None:
+                    pairs.append({"image": str(image), "label": str(label)})
+    unique = []
+    seen = set()
+    for item in pairs:
+        if item["image"] not in seen:
+            unique.append(item)
+            seen.add(item["image"])
+    return unique
+
+
+def main():
+    pairs = volume_pairs()
+    if len(pairs) < 1:
+        raise SystemExit(
+            "No NIfTI pairs. Put volumes in datasets/images and datasets/labels "
+            "with the same file stem, or use imagesTr/labelsTr."
+        )
+    split = max(1, int(len(pairs) * 0.8)) if len(pairs) > 1 else 1
+    train_files = pairs[:split]
+    val_files = pairs[split:] or pairs[:1]
+    train_tf = Compose([
+        LoadImaged(keys=["image", "label"]),
+        EnsureChannelFirstd(keys=["image", "label"]),
+        ScaleIntensityd(keys=["image"]),
+        RandSpatialCropd(keys=["image", "label"], roi_size=(ROI, ROI, ROI), random_size=False),
+    ])
+    val_tf = Compose([
+        LoadImaged(keys=["image", "label"]),
+        EnsureChannelFirstd(keys=["image", "label"]),
+        ScaleIntensityd(keys=["image"]),
+        RandSpatialCropd(keys=["image", "label"], roi_size=(ROI, ROI, ROI), random_size=False),
+    ])
+    train_loader = DataLoader(Dataset(train_files, train_tf), batch_size=BATCH, shuffle=True, num_workers=0)
+    val_loader = DataLoader(Dataset(val_files, val_tf), batch_size=1, shuffle=False, num_workers=0)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = UNETR(
+        in_channels=1,
+        out_channels=NUM_CLASSES,
+        img_size=(ROI, ROI, ROI),
+        feature_size=16,
+        hidden_size=768,
+        mlp_dim=3072,
+        num_heads=12,
+        norm_name="instance",
+    ).to(device)
+    loss_fn = DiceCELoss(to_onehot_y=True, softmax=True)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4)
+    dice_metric = DiceMetric(include_background=False, reduction="mean")
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    best = -1.0
+    log_path = Path("/workspace/logs/01_train.log")
+    for epoch in range(1, EPOCHS + 1):
+        model.train()
+        running = 0.0
+        steps = 0
+        for batch in train_loader:
+            inputs = batch["image"].to(device)
+            labels = batch["label"].to(device)
+            optimizer.zero_grad()
+            outputs = model(inputs)
+            loss = loss_fn(outputs, labels)
+            loss.backward()
+            optimizer.step()
+            running += float(loss.item())
+            steps += 1
+        model.eval()
+        with torch.no_grad():
+            for batch in val_loader:
+                outputs = model(batch["image"].to(device))
+                preds = [torch.argmax(item, dim=0, keepdim=True) for item in decollate_batch(outputs)]
+                labels = decollate_batch(batch["label"].to(device))
+                dice_metric(y_pred=preds, y=labels)
+        dice = float(dice_metric.aggregate().item())
+        dice_metric.reset()
+        line = "epoch %s loss %.4f dice %.4f" % (epoch, running / max(steps, 1), dice)
+        print(line)
+        with open(log_path, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+        if dice >= best:
+            best = dice
+            torch.save(model.state_dict(), OUTPUT_DIR / "model_final.pth")
+    print("saved", OUTPUT_DIR / "model_final.pth", "best dice", best)
+
+
+if __name__ == "__main__":
+    main()
 PYTHON
 
-ENTRYPOINT ["/bin/bash"]
+COPY <<'PYTHON' /workspace/02_infer_monai.py
+"""Write UNETR masks for NIfTI volumes in INPUT."""
+import os
+from pathlib import Path
+
+import nibabel as nib
+import numpy as np
+import torch
+from monai.inferers import sliding_window_inference
+from monai.networks.nets import UNETR
+from monai.transforms import Compose, EnsureChannelFirst, LoadImage, ScaleIntensity
+
+INPUT = Path(os.environ.get("INPUT", "/workspace/datasets/images"))
+OUTPUT = Path(os.environ.get("OUTPUT", "/workspace/runs/monai"))
+WEIGHTS = Path(os.environ.get("WEIGHTS", "/workspace/output/model_final.pth"))
+NUM_CLASSES = int(os.environ.get("NUM_CLASSES", "3"))
+ROI = int(os.environ.get("ROI", "96"))
+
+
+def list_volumes(path: Path):
+    if path.is_file():
+        return [path]
+    found = []
+    for folder in (path, path / "images", path / "imagesTs"):
+        if folder.is_dir():
+            found.extend(sorted(folder.glob("*.nii*")))
+    return found
+
+
+def main():
+    if not WEIGHTS.is_file():
+        raise SystemExit("WEIGHTS not found: " + str(WEIGHTS))
+    volumes = list_volumes(INPUT)
+    if not volumes:
+        raise SystemExit("no NIfTI volumes in " + str(INPUT))
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = UNETR(
+        in_channels=1,
+        out_channels=NUM_CLASSES,
+        img_size=(ROI, ROI, ROI),
+        feature_size=16,
+        hidden_size=768,
+        mlp_dim=3072,
+        num_heads=12,
+        norm_name="instance",
+    ).to(device)
+    model.load_state_dict(torch.load(WEIGHTS, map_location=device))
+    model.eval()
+    prep = Compose([LoadImage(image_only=True), EnsureChannelFirst(), ScaleIntensity()])
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    for volume in volumes:
+        tensor = prep(str(volume)).unsqueeze(0).to(device)
+        with torch.no_grad():
+            logits = sliding_window_inference(tensor, (ROI, ROI, ROI), 1, model)
+        mask = torch.argmax(logits, dim=1)[0].cpu().numpy().astype(np.uint8)
+        source = nib.load(str(volume))
+        dest = OUTPUT / (volume.name.replace(".nii.gz", "").replace(".nii", "") + "_mask.nii.gz")
+        nib.save(nib.Nifti1Image(mask, source.affine, source.header), str(dest))
+        print("wrote", dest)
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+COPY <<'SHELL' /workspace/pipeline.sh
+#!/bin/bash
+set -e
+MASTER_LOG=/workspace/logs/00_pipeline.log
+mkdir -p /workspace/logs /workspace/output /workspace/runs
+log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [PIPELINE] $1" | tee -a $MASTER_LOG; }
+trap 'log "FAILED at step ${CURRENT_STEP}"; exit 1' ERR
+MODE=${MODE:-train}
+log "MONAI pipeline START mode=${MODE}"
+if [ "${MODE}" = "infer" ]; then
+  CURRENT_STEP="infer"
+  python /workspace/02_infer_monai.py 2>&1 | tee -a /workspace/logs/02_infer.log
+else
+  CURRENT_STEP="train"
+  python /workspace/01_train_monai.py 2>&1 | tee -a /workspace/logs/01_train.log
+  if [ -f /workspace/output/model_final.pth ]; then
+    CURRENT_STEP="infer"
+    python /workspace/02_infer_monai.py 2>&1 | tee -a /workspace/logs/02_infer.log || true
+  fi
+fi
+log "Pipeline COMPLETE"
+SHELL
+RUN chmod +x /workspace/pipeline.sh
+
+ENTRYPOINT ["/workspace/pipeline.sh"]
