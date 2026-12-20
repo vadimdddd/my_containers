@@ -162,9 +162,13 @@ def main():
         LABEL_LIST = [l.strip() for l in f if l.strip()]
 
     video_folders = find_video_folders(DATASETS_DIR)
-    train_folders, val_folders = train_test_split(
-        video_folders, test_size=SPLIT_SIZE, random_state=RANDOM_STATE
-    )
+    if len(video_folders) < 2:
+        train_folders = video_folders
+        val_folders = video_folders
+    else:
+        train_folders, val_folders = train_test_split(
+            video_folders, test_size=SPLIT_SIZE, random_state=RANDOM_STATE
+        )
 
     make_coco_vid(train_folders, LABEL_LIST,
                   os.path.join(OUT_DIR, 'annotations', 'train.json'),
@@ -222,6 +226,21 @@ set -e
 LOG_FILE=${LOG_FILE:-/workspace/logs/02_test.log}
 {
 echo "=== MMTracking Test ==="
+CONFIG=${CONFIG:-configs/mot/deepsort/deepsort_faster-rcnn_fpn_4e_mot17-private-half.py}
+WORK_DIR=/workspace/work_dirs/${RUN_NAME:-mmtrack}
+if [ -z "${CHECKPOINT:-}" ]; then
+  if [ -f "${WORK_DIR}/latest.pth" ]; then
+    CHECKPOINT=${WORK_DIR}/latest.pth
+  else
+    CHECKPOINT=$(ls -t ${WORK_DIR}/*.pth 2>/dev/null | head -n 1)
+  fi
+fi
+if [ -z "${CHECKPOINT:-}" ] || [ ! -f "${CHECKPOINT}" ]; then
+  echo "CHECKPOINT not found in ${WORK_DIR}"
+  exit 1
+fi
+echo "Config: ${CONFIG}"
+echo "Checkpoint: ${CHECKPOINT}"
 cd /workspace/mmtracking
 python tools/test.py ${CONFIG} ${CHECKPOINT} --eval bbox track
 } 2>&1 | tee $LOG_FILE

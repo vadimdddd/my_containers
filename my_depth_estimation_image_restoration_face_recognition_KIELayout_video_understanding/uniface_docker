@@ -56,7 +56,7 @@ from uniface import RetinaFace, AdaFace
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--input", required=True, help="Image or directory")
+    p.add_argument("--input", default=os.environ.get("INPUT", "/workspace/images"), help="Image or directory")
     p.add_argument("--output", default="/workspace/runs/uniface")
     p.add_argument("--log", default="/workspace/logs/uniface.log")
     args = p.parse_args()
@@ -176,4 +176,4 @@ if __name__ == "__main__":
     main()
 PYTHON
 
-ENTRYPOINT ["/bin/bash"]
+ENTRYPOINT ["python", "/workspace/inference.py"]

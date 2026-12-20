@@ -90,11 +90,11 @@ RUN pip install --no-cache-dir \
 # ÑÊÀ×ÈÂÀÍÈÅ ÏÐÅÄÎÁÓ×ÅÍÍÛÕ ÂÅÑÎÂ COCO
 #   Ñòàðòîâàÿ òî÷êà äëÿ ôàéí-òþíèíãà. || true — íå ïàäàåì, åñëè GitHub íåäîñòóïåí.
 # -----------------------------------------------------------------------------
-RUN mkdir -p /workspace/weights && \
+RUN mkdir -p /workspace/weights/yolov9 && \
     wget -q https://github.com/WongKinYiu/yolov9/releases/download/v0.1/yolov9-c.pt \
-    -O /workspace/weights/yolov9-c.pt && \
+    -O /workspace/weights/yolov9/yolov9-c.pt && \
     wget -q https://github.com/WongKinYiu/yolov9/releases/download/v0.1/yolov9-m.pt \
-    -O /workspace/weights/yolov9-m.pt || true
+    -O /workspace/weights/yolov9/yolov9-m.pt || true
 
 # -----------------------------------------------------------------------------
 # ÄÈÐÅÊÒÎÐÈÈ ÄËß ÌÎÍÒÈÐÎÂÀÍÈß
@@ -114,6 +114,15 @@ echo "Timestamp: $(date)"
 echo "PyTorch: $(python -c 'import torch; print(torch.__version__, torch.version.cuda)')"
 echo "Dataset config: ${DATASET_CONFIG}"
 echo "Model config: ${MODEL_CFG}"
+if [ -z "${PRETRAINED_WEIGHTS:-}" ]; then
+  if [ -f /workspace/weights/yolov9/yolov9-c.pt ]; then
+    PRETRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt
+  elif [ -f /workspace/weights/yolov9-c.pt ]; then
+    PRETRAINED_WEIGHTS=/workspace/weights/yolov9-c.pt
+  else
+    PRETRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt
+  fi
+fi
 echo "Pretrained weights: ${PRETRAINED_WEIGHTS}"
 echo "Epochs: ${EPOCHS}, Batch: ${BATCH}, Device: ${DEVICE}"
 echo "---"
@@ -125,7 +134,7 @@ python train_dual.py \
     --data ${DATASET_CONFIG} \
     --img ${IMG_SIZE:-640} \
     --cfg ${MODEL_CFG:-models/detect/yolov9-c.yaml} \
-    --weights ${PRETRAINED_WEIGHTS:-weights/yolov9-c.pt} \
+    --weights ${PRETRAINED_WEIGHTS} \
     --name ${RUN_NAME:-yolov9-custom} \
     --hyp ${HYP:-hyp.scratch-high.yaml} \
     --min-items 0 \
@@ -188,6 +197,13 @@ LOG_FILE=${LOG_FILE:-/workspace/logs/03_export.log}
 {
 echo "=== YOLOv9 ONNX Export ==="
 echo "Timestamp: $(date)"
+if [ -z "${TRAINED_WEIGHTS:-}" ] || [ ! -f "${TRAINED_WEIGHTS}" ]; then
+  if [ -f /workspace/weights/yolov9/yolov9-c.pt ]; then
+    TRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt
+  elif [ -f /workspace/weights/yolov9-c.pt ]; then
+    TRAINED_WEIGHTS=/workspace/weights/yolov9-c.pt
+  fi
+fi
 echo "Weights: ${TRAINED_WEIGHTS}"
 echo "---"
 
@@ -195,6 +211,13 @@ python export.py \
     --weights ${TRAINED_WEIGHTS} \
     --imgsz ${IMG_SIZE:-640} \
     --include onnx
+
+mkdir -p /workspace/weights/yolov9
+src_onnx="${TRAINED_WEIGHTS%.pt}.onnx"
+if [ -f "${src_onnx}" ]; then
+  cp "${src_onnx}" /workspace/weights/yolov9/$(basename "${src_onnx}")
+  echo "Copied ONNX to /workspace/weights/yolov9/$(basename "${src_onnx}")"
+fi
 
 echo "ONNX export complete."
 } 2>&1 | tee $LOG_FILE
@@ -479,6 +502,13 @@ trap 'log "FAILED at step ${CURRENT_STEP} (exit=$?)"; exit 1' ERR
 log "=========================================="
 log "YOLOv9 Automated Pipeline START"
 log "=========================================="
+
+if [ "${MODE:-train}" = "export" ]; then
+    log "MODE=export: skip training and export starter weights"
+    bash /workspace/03_export_onnx.sh
+    log "Export COMPLETE"
+    exit 0
+fi
 
 if [ -z "${DATASET_CONFIG}" ]; then
     log "ERROR: DATASET_CONFIG is not set"

@@ -1,12 +1,13 @@
 # CV Detection Pipeline: 12 моделей для детекции объектов
 Двенадцать Docker-контейнеров для задач детекции объектов с permissive-лицензиями, позволяющими коммерческое использование без раскрытия кода.
 
-Каждый контейнер — это полностью автоматический пайплайн:
+YOLOv9, RF-DETR, D-FINE, MMDetection, MMDetection3D, Detectron2, Faster R-CNN, Cascade R-CNN, Double Head и MMRotate учат модель на своих данных и отдают ONNX:
 
 ```text
 convert → train → test .pth → export .onnx → test .onnx → plots
 ```
-Один docker run → на выходе готовая .onnx модель, логи и 4 графика.
+
+MM-Grounding-DINO и OWLv2 сразу ищут объект по фразе на готовых весах. MM-Grounding-DINO можно дообучить, если задан TRAIN_CONFIG. YOLOv9 умеет экспортировать стартовые веса без обучения: `MODE=export`.
 
 ## Содержание
 
@@ -123,7 +124,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/logs:/workspace/logs \
     -e DATASET_CONFIG=/workspace/datasets/mydata.yaml \
     -e MODEL_CFG=models/detect/yolov9-c.yaml \
-    -e PRETRAINED_WEIGHTS=weights/yolov9-c.pt \
+    -e PRETRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt \
     -e BATCH=4 -e EPOCHS=300 -e DEVICE=0 \
     -e RUN_NAME=yolov9-mydata \
     -e TEST_ANNOTATIONS=/workspace/datasets/test/_annotations.coco.json \
@@ -294,11 +295,19 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/logs:/workspace/logs \
     -e DATASET_CONFIG=/workspace/datasets/mydata.yaml \
     -e MODEL_CFG=models/detect/yolov9-c.yaml \
-    -e PRETRAINED_WEIGHTS=weights/yolov9-c.pt \
+    -e PRETRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt \
     -e BATCH=4 -e EPOCHS=300 -e DEVICE=0 \
     -e RUN_NAME=yolov9-mydata \
     -e TEST_ANNOTATIONS=/workspace/datasets/test/_annotations.coco.json \
     -e TEST_IMAGES=/workspace/datasets/test \
+    yolov9-mit
+
+# Экспорт стартовых весов в ONNX без обучения
+docker run -it --rm --gpus all --shm-size=8g \
+    -v $(pwd)/weights:/workspace/weights \
+    -v $(pwd)/runs:/workspace/runs \
+    -v $(pwd)/logs:/workspace/logs \
+    -e MODE=export \
     yolov9-mit
 ```
 
@@ -307,7 +316,8 @@ docker run -it --rm --gpus all --shm-size=8g \
 | --- | --- | --- | --- |
 | DATASET_CONFIG | да | — | Путь к data.yaml |
 | MODEL_CFG | нет | models/detect/yolov9-c.yaml | YAML архитектуры |
-| PRETRAINED_WEIGHTS | нет | weights/yolov9-c.pt | Стартовые веса |
+| PRETRAINED_WEIGHTS | нет | /workspace/weights/yolov9/yolov9-c.pt | Стартовые веса |
+| MODE | нет | train | `export` пропускает обучение и пишет ONNX стартовых весов |
 | BATCH | нет | 4 | Batch size |
 | EPOCHS | нет | 300 | Число эпох |
 | DEVICE | нет | 0 | GPU id |
@@ -757,7 +767,7 @@ spconv 2.x для sparse convolutions.
 Все двенадцать контейнеров — MIT или Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
 
 ## Описание блоков кода
-Все контейнеры следуют единой структуре. Ниже — что делает каждый скрипт.
+Учебные контейнеры следуют единой структуре. Ниже — что делает каждый скрипт. OWLv2 и MM-Grounding-DINO в режиме инференса эти стадии не запускают.
 
 00_convert.py — конвертация датасета
 Что делает: читает LabelMe JSON из datasets/, генерирует Pascal VOC XML (для MMDetection) или COCO JSON (для Detectron2).

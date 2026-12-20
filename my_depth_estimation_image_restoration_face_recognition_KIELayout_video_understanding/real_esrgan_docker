@@ -131,4 +131,4 @@ log "Pipeline COMPLETE"
 SHELL
 RUN chmod +x /workspace/pipeline.sh
 
-ENTRYPOINT ["/bin/bash"]
+ENTRYPOINT ["/workspace/pipeline.sh"]

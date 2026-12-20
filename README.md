@@ -44,7 +44,7 @@
 | Найти похожий кадр | `my_vlm/siglip2_docker`, `my_classification_anomaly_detection/dinov2_docker` | Apache 2.0 | Режим `MODE=search`. SigLIP 2 сравнивает ещё и с текстом. DINOv2 ищет по визуальному сходству без текстовых меток. |
 | Брак, когда дефекты почти не размечены | `my_classification_anomaly_detection/anomalib_docker`, `patchcore_docker` | Apache 2.0 | Обучение на нормальных кадрах. |
 | Картинки заданного класса для аугментации | `my_classification_anomaly_detection/biggan_docker`, `my_depth_estimation_image_restoration_face_recognition_KIELayout_video_understanding/flux_docker` | MIT / Apache 2.0 | BigGAN по номеру класса. FLUX.2 klein 4B по тексту, Apache 2.0. |
-| Объект от кадра к кадру | `my_tracking_pose_estimation_keypoint_detection/bytetrack_docker` | MIT | Трекинг поверх готовых детекций. |
+| Объект от кадра к кадру | `my_tracking_pose_estimation_keypoint_detection/bytetrack_docker` | MIT | Трекинг по YOLOv9 ONNX или файлу детекций. |
 | Поза человека в реальном времени | `my_tracking_pose_estimation_keypoint_detection/rtmpose_docker` | Apache 2.0 | Если нужна модульность OpenMMLab, бери `mmpose_docker`. |
 | Свои точки на детали | `my_tracking_pose_estimation_keypoint_detection/mmpose_keypoint_docker` | Apache 2.0 | Число точек задаётся. Detectron2 keypoint только для одного класса. |
 | Глубина по одному кадру | `.../da3_docker`, `.../depth_anything_docker` | Apache 2.0 | DA3 MONO-LARGE для геометрии кадра. V2 Large, если нужен уже привычный чекпоинт V2. MiDaS — запас при малой памяти. |
@@ -74,7 +74,7 @@ VLM. Florence-2 закрывает подпись, OCR и grounding служеб
 
 Классификация и брак. timm быстрее для прототипа, MMPretrain — если нужен стек OpenMMLab. DINOv2 даёт визуальный эмбеддинг без текстовых меток. Брак по нормальным кадрам: Anomalib как готовый контур, отдельный PatchCore если алгоритм нужно править.
 
-Трекинг и поза. ByteTrack ведёт уже найденные рамки. RTMPose быстрее для позы человека, MMPose шире по типам точек.
+Трекинг и поза. ByteTrack сам берёт YOLOv9 ONNX или файл детекций. RTMPose быстрее для позы человека, MMPose шире по типам точек.
 
 
 ### Контейнеры, добавленные позже
@@ -461,7 +461,7 @@ docker run --rm --gpus all --shm-size=8g \
 
 **Что внутри**
 
-- ByteTrack (MIT) — MOT поверх готовых детекций.
+- ByteTrack (MIT) — MOT по YOLOv9 ONNX или файлу детекций.
 - MMTracking (Apache 2.0) — модульный MOT/SOT/VID.
 - MMPose (Apache 2.0) — pose estimation (body/face/hand/animal).
 - RTMPose (Apache 2.0) — real-time multi-person pose.

@@ -65,15 +65,29 @@ def resolve_model(model_id):
     return model_id
 
 from PIL import Image
+import glob
 
 LONGEST_EDGE = 1540
 BASE_MODEL_ID = "lightonai/LightOnOCR-2-1B"
 
+def resolve_image(path):
+    if os.path.isfile(path):
+        return path
+    if os.path.isdir(path):
+        files = []
+        for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.tif", "*.tiff", "*.bmp", "*.pdf"):
+            files.extend(glob.glob(os.path.join(path, ext)))
+        files = sorted(files)
+        if files:
+            return files[0]
+    raise SystemExit("No image found at %s" % path)
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--image", required=True, help="Path to image or PDF")
+    p.add_argument("--image", default=os.environ.get("INPUT", "/workspace/images"), help="Path to image or PDF")
     p.add_argument("--log", default="/workspace/logs/inference.log")
     args = p.parse_args()
+    args.image = resolve_image(args.image)
 
     with open(args.log, "a") as f:
         f.write(f"=== LightOnOCR Inference ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
@@ -259,4 +273,4 @@ if __name__ == "__main__":
     main()
 PYTHON
 
-ENTRYPOINT ["/bin/bash"]
+ENTRYPOINT ["python", "/workspace/inference.py"]

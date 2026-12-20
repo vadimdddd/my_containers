@@ -66,10 +66,10 @@ Docker:
 docker build -f uniface_docker -t uniface .
 
 # Детекция + распознавание
-docker run ... uniface python /workspace/inference.py --input /workspace/images
+docker run ... -v /path/to/images:/workspace/images uniface
 
 # Верификация (сравнение двух лиц)
-docker run ... uniface python /workspace/verify.py --img1 a.jpg --img2 b.jpg
+docker run ... --entrypoint python uniface /workspace/verify.py --img1 a.jpg --img2 b.jpg
 ```
 Когда выбирать: полный face-пайплайн для коммерческого продукта.
 
@@ -82,7 +82,7 @@ Docker:
 
 ```bash
 docker build -f retinaface_docker -t retinaface .
-docker run ... retinaface python /workspace/inference.py --input /workspace/images
+docker run ... -v /path/to/images:/workspace/images retinaface
 ```
 Когда выбирать: если нужна только детекция лиц (без распознавания).
 
@@ -105,7 +105,7 @@ Docker:
 
 ```bash
 docker build -f depth_anything_docker -t depth-anything .
-docker run ... -v /path/to/weights:/workspace/weights -e DEPTH_SIZE=small depth-anything python /workspace/inference.py --input /workspace/images
+docker run ... -v /path/to/images:/workspace/images -v /path/to/weights:/workspace/weights -e DEPTH_SIZE=small depth-anything
 ```
 
 ## Depth Anything 3
@@ -153,7 +153,7 @@ Docker:
 
 ```bash
 docker build -f midas_docker -t midas .
-docker run ... -v /path/to/weights:/workspace/weights -e DEPTH_SIZE=tiny midas python /workspace/inference.py --input /workspace/images
+docker run ... -v /path/to/images:/workspace/images -v /path/to/weights:/workspace/weights -e DEPTH_SIZE=tiny midas
 ```
 
 ## Real-ESRGAN
@@ -165,7 +165,7 @@ Docker:
 
 ```bash
 docker build -f real_esrgan_docker -t real-esrgan .
-docker run ... -e INPUT_DIR=/workspace/images -e OUTPUT_DIR=/workspace/runs real-esrgan /workspace/inference.sh
+docker run ... -v /path/to/images:/workspace/images -e INPUT_DIR=/workspace/images -e OUTPUT_DIR=/workspace/runs real-esrgan
 ```
 
 ## MMagic
@@ -177,7 +177,7 @@ Docker:
 
 ```bash
 docker build -f mmagic_docker -t mmagic .
-docker run ... -e CONFIG=... -e CHECKPOINT=... mmagic /workspace/inference.sh
+docker run ... -v /path/to/images:/workspace/images mmagic
 ```
 
 ## LayoutParser
@@ -189,7 +189,7 @@ Docker:
 
 ```bash
 docker build -f layoutparser_docker -t layoutparser .
-docker run ... layoutparser python /workspace/inference.py --input /workspace/images
+docker run ... -v /path/to/images:/workspace/images layoutparser
 ```
 
 ## Table Transformer
@@ -201,7 +201,7 @@ Docker:
 
 ```bash
 docker build -f table_transformer_docker -t table-transformer .
-docker run ... -v /path/to/weights:/workspace/weights table-transformer python /workspace/inference.py --input /workspace/images
+docker run ... -v /path/to/images:/workspace/images -v /path/to/weights:/workspace/weights table-transformer
 ```
 
 ## MMAction2
@@ -215,7 +215,7 @@ Docker:
 
 ```bash
 docker build -f mmaction2_docker -t mmaction2 .
-docker run ... mmaction2 /workspace/inference.sh
+docker run ... -v /path/to/videos:/workspace/videos mmaction2
 ```
 
 ## VideoMAE
@@ -227,7 +227,7 @@ Docker:
 
 ```bash
 docker build -f videomae_docker -t videomae .
-docker run ... videomae /workspace/inference.sh
+docker run ... -v /path/to/videos:/workspace/videos videomae
 ```
 
 ## FLUX.2 [klein] 4B
@@ -253,7 +253,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
     -v $(pwd)/../weights:/workspace/weights \
-    flux-klein python /workspace/generate.py \
+    flux-klein \
         --prompt "Industrial steel surface with defect, macro photography" \
         --steps 4 --guidance 1.0 \
         --output /workspace/runs/flux_defect.png
@@ -263,7 +263,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/images:/workspace/images \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/../weights:/workspace/weights \
-    flux-klein python /workspace/edit.py \
+    --entrypoint python flux-klein /workspace/edit.py \
         --prompt "Remove the defect, restore clean metal surface" \
         --image /workspace/images/defect.jpg
 ```
@@ -291,7 +291,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
     -v $(pwd)/../weights:/workspace/weights \
-    sdxl python /workspace/generate.py \
+    sdxl \
         --prompt "Industrial defect on steel surface, macro, high detail" \
         --steps 40 \
         --output /workspace/runs/sdxl_defect.png

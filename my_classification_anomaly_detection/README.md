@@ -126,7 +126,7 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
     -e CLASS_ID=207 \
-    biggan python /workspace/generate.py --class-id 207 --num-images 4
+    biggan --class-id 207 --num-images 4
 ```
 Когда выбирать:
 

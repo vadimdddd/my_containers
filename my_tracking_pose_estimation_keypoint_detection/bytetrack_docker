@@ -32,13 +32,13 @@ RUN pip install --no-cache-dir \
 RUN mkdir -p /workspace/videos /workspace/runs /workspace/logs /workspace/logs/plots
 
 COPY <<'PYTHON' /workspace/track.py
-"""ByteTrack over a detections file or a YOLOv9 ONNX detector."""
+"""ByteTrack over detections, YOLO txt labels, or a YOLOv9 ONNX detector."""
 import argparse
 import csv
+import glob
 import json
 import os
 import sys
-import time
 
 import cv2
 import numpy as np
@@ -46,8 +46,87 @@ import numpy as np
 sys.path.insert(0, "/workspace")
 from yolox.tracker.byte_tracker import BYTETracker
 
+VIDEO_EXTS = (".mp4", ".avi", ".mov", ".mkv", ".webm")
+
+
+def first_video(explicit):
+    if explicit and os.path.isfile(explicit):
+        return explicit
+    default = "/workspace/videos/input.mp4"
+    if os.path.isfile(default):
+        return default
+    found = []
+    for ext in VIDEO_EXTS:
+        found.extend(glob.glob("/workspace/videos/*" + ext))
+        found.extend(glob.glob("/workspace/videos/**/*" + ext, recursive=True))
+    found = sorted(set(found))
+    return found[0] if found else ""
+
+
+def first_onnx(explicit):
+    if explicit and os.path.isfile(explicit):
+        return explicit
+    found = []
+    for pattern in (
+        "/workspace/weights/yolov9/*.onnx",
+        "/workspace/weights/*.onnx",
+        "/workspace/runs/**/*.onnx",
+    ):
+        found.extend(glob.glob(pattern, recursive=True))
+    found = [path for path in found if os.path.isfile(path)]
+    if not found:
+        return ""
+    found.sort(key=lambda path: os.path.getmtime(path), reverse=True)
+    return found[0]
+
+
+def first_detections(explicit):
+    if explicit:
+        return explicit
+    for candidate in (
+        "/workspace/runs/detections.json",
+        "/workspace/runs/detections.csv",
+        "/workspace/detections",
+        "/workspace/labels",
+        "/workspace/runs/labels",
+    ):
+        if os.path.exists(candidate):
+            return candidate
+    return ""
+
+
+def frame_index_from_name(path, fallback):
+    stem = os.path.splitext(os.path.basename(path))[0]
+    digits = "".join(ch for ch in stem if ch.isdigit())
+    if digits:
+        return int(digits)
+    return fallback
+
+
+def load_yolo_dir(path):
+    by_frame = {}
+    files = sorted(glob.glob(os.path.join(path, "*.txt")))
+    for fallback, txt in enumerate(files):
+        rows = []
+        with open(txt, encoding="utf-8") as handle:
+            for line in handle:
+                parts = line.split()
+                if len(parts) < 5:
+                    continue
+                class_id = int(float(parts[0]))
+                xc, yc, w, h = [float(v) for v in parts[1:5]]
+                score = float(parts[5]) if len(parts) > 5 else 1.0
+                rows.append([xc, yc, w, h, score, class_id, "yolo"])
+        by_frame[frame_index_from_name(txt, fallback)] = rows
+    return by_frame
+
 
 def load_detections(path):
+    if os.path.isdir(path):
+        return load_yolo_dir(path)
+    if path.endswith(".txt"):
+        return load_yolo_dir(os.path.dirname(path) or ".")
+
     by_frame = {}
     if path.endswith(".json"):
         payload = json.loads(open(path, encoding="utf-8").read())
@@ -79,6 +158,19 @@ def load_detections(path):
                 int(float(row.get("class_id", 0))),
             ])
     return by_frame
+
+
+def boxes_for_frame(rows, width, height):
+    converted = []
+    for row in rows:
+        if len(row) >= 7 and row[6] == "yolo":
+            xc, yc, w, h, score, class_id = row[:6]
+            if max(abs(xc), abs(yc), abs(w), abs(h)) <= 1.5:
+                xc, yc, w, h = xc * width, yc * height, w * width, h * height
+            converted.append([xc - w / 2.0, yc - h / 2.0, xc + w / 2.0, yc + h / 2.0, score, class_id])
+        else:
+            converted.append(row[:6])
+    return converted
 
 
 class Yolov9Onnx:
@@ -130,14 +222,23 @@ def main():
     parser.add_argument("--log", default="/workspace/logs/track.log")
     args = parser.parse_args()
 
+    args.video = first_video(args.video)
+    args.detections = first_detections(args.detections)
+    if not args.detections:
+        args.onnx = first_onnx(args.onnx)
+
     if not args.video:
-        raise SystemExit("VIDEO or --video is required")
+        raise SystemExit("Put a video in /workspace/videos or set VIDEO")
     if not args.detections and not args.onnx:
-        raise SystemExit("Set DETECTIONS to a JSON/CSV file, or ONNX_PATH to a YOLOv9 ONNX model")
+        raise SystemExit(
+            "No detections found. Export YOLOv9 with MODE=export, set ONNX_PATH, "
+            "or set DETECTIONS to JSON/CSV or a folder of YOLO txt labels"
+        )
 
     detections = load_detections(args.detections) if args.detections else None
     detector = Yolov9Onnx(args.onnx, args.conf) if args.onnx else None
 
+    os.makedirs(os.path.dirname(args.log) or ".", exist_ok=True)
     with open(args.log, "a", encoding="utf-8") as handle:
         handle.write("=== ByteTrack Inference ===\n")
         handle.write("Video: %s\nDetections: %s\nONNX: %s\n" % (args.video, args.detections, args.onnx))
@@ -169,7 +270,10 @@ def main():
         ok, frame = cap.read()
         if not ok:
             break
-        rows = detections.get(frame_idx, []) if detections is not None else detector.detect(frame)
+        if detections is not None:
+            rows = boxes_for_frame(detections.get(frame_idx, []), width, height)
+        else:
+            rows = detector.detect(frame)
         rows = [row for row in rows if row[4] >= args.conf]
         if rows:
             dets = np.array([row[:5] for row in rows], dtype=np.float32)
@@ -202,4 +306,5 @@ if __name__ == "__main__":
     main()
 PYTHON
 
-ENTRYPOINT ["/bin/bash"]
+ENTRYPOINT ["python", "/workspace/track.py"]
+

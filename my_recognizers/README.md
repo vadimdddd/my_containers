@@ -65,14 +65,14 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/images:/workspace/images \
     -v $(pwd)/logs:/workspace/logs \
     -v $(pwd)/../weights:/workspace/weights \
-    lightonocr python /workspace/inference.py --image /workspace/images/doc.png
+    lightonocr --image /workspace/images/doc.png
 
 # LoRA файн-тюнинг
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/../weights:/workspace/weights \
-    lightonocr python /workspace/finetune_lora.py --data /workspace/datasets
+    --entrypoint python lightonocr /workspace/finetune_lora.py --data /workspace/datasets
 ```
 
 ## PaddleOCR

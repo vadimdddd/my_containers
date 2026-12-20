@@ -2,12 +2,13 @@
 
 Десять Docker-контейнеров для задач сегментации с **permissive-лицензиями**, позволяющими коммерческое использование без раскрытия кода.
 
-Каждый контейнер — это **полностью автоматический пайплайн**:
+DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, Detectron2 Mask R-CNN и MONAI учат модель на своих данных:
+
 ```text
 convert → train → test .pth → export .onnx → test .onnx → plots
 ```
 
-Один `docker run` → на выходе готовая `.onnx` модель, логи и графики.
+SAM 2, EfficientSAM и RF-DETR-Seg сразу считают маску на готовых весах. Свой чекпоинт RF-DETR-Seg задаётся через `WEIGHTS`.
 
 ---
 
@@ -600,7 +601,7 @@ docker run --rm --gpus all --shm-size=8g \
 Все десять контейнеров — Apache 2.0. Коммерческое использование без раскрытия кода разрешено.
 
 ## Описание блоков кода
-Все контейнеры (кроме MONAI) следуют единой структуре.
+Учебные контейнеры, кроме MONAI, следуют единой структуре. SAM 2, EfficientSAM и RF-DETR-Seg эти стадии не запускают.
 
 00_convert.py — конвертация датасета
 Что делает: читает LabelMe JSON из datasets/, генерирует PNG-маски (для semantic) или COCO JSON с полигонами (для instance).

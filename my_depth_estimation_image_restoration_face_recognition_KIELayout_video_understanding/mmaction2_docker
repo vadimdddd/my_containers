@@ -39,6 +39,9 @@ LOG_FILE=${LOG_FILE:-/workspace/logs/inference.log}
 CONFIG=${CONFIG:-configs/recognition/videomae/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400.py}
 CHECKPOINT=${CHECKPOINT:-/workspace/weights/mmaction2/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400_20221013-860a3cd3.pth}
 VIDEO=${VIDEO:-/workspace/videos/input.mp4}
+if [ ! -f "${VIDEO}" ]; then
+  VIDEO=$(ls /workspace/videos/*.mp4 /workspace/videos/*.avi /workspace/videos/*.mov 2>/dev/null | head -n 1)
+fi
 LABEL_MAP=${LABEL_MAP:-tools/data/kinetics/label_map_k400.txt}
 OUTPUT=${OUTPUT:-/workspace/runs/action_demo.mp4}
 {
@@ -60,4 +63,4 @@ python demo/demo.py \
 SHELL
 RUN chmod +x /workspace/inference.sh
 
-ENTRYPOINT ["/bin/bash"]
+ENTRYPOINT ["/workspace/inference.sh"]

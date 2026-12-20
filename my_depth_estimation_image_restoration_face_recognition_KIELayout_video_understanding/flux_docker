@@ -65,7 +65,7 @@ def resolve_model(model_id):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--prompt", required=True)
+    p.add_argument("--prompt", default=os.environ.get("PROMPT", "a photo"))
     p.add_argument("--steps", type=int, default=4,
                    help="4 для distilled, 50 для base")
     p.add_argument("--guidance", type=float, default=1.0,
@@ -171,4 +171,4 @@ if __name__ == "__main__":
     main()
 PYTHON
 
-ENTRYPOINT ["/bin/bash"]
+ENTRYPOINT ["python", "/workspace/generate.py"]

@@ -188,11 +188,18 @@ import numpy as np
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--video", default="/workspace/videos/input.mp4")
+    p.add_argument("--video", default=os.environ.get("VIDEO", "/workspace/videos/input.mp4"))
     p.add_argument("--output", default="/workspace/runs/pose_tracked.mp4")
     p.add_argument("--mode", default="balanced", choices=["lightweight", "balanced", "performance"])
     p.add_argument("--log", default="/workspace/logs/inference.log")
     args = p.parse_args()
+    if not os.path.isfile(args.video):
+        found = []
+        for ext in ("*.mp4", "*.avi", "*.mov", "*.mkv"):
+            found.extend(__import__("glob").glob(os.path.join("/workspace/videos", ext)))
+        found = sorted(found)
+        if found:
+            args.video = found[0]
 
     with open(args.log, "a") as f:
         f.write(f"=== RTMPose Inference ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
@@ -238,4 +245,4 @@ if __name__ == "__main__":
     main()
 PYTHON
 
-ENTRYPOINT ["/bin/bash"]
+ENTRYPOINT ["python", "/workspace/inference.py"]

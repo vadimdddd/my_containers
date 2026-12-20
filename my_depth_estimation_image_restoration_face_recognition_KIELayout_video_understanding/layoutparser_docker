@@ -42,7 +42,7 @@ import layoutparser as lp
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--input", required=True)
+    p.add_argument("--input", default=os.environ.get("INPUT", "/workspace/images"))
     p.add_argument("--output", default="/workspace/runs/layout")
     p.add_argument("--log", default="/workspace/logs/layout.log")
     args = p.parse_args()
@@ -89,4 +89,4 @@ if __name__ == "__main__":
     main()
 PYTHON
 
-ENTRYPOINT ["/bin/bash"]
+ENTRYPOINT ["python", "/workspace/inference.py"]

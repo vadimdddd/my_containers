@@ -60,4 +60,4 @@ done
 SHELL
 RUN chmod +x /workspace/inference.sh
 
-ENTRYPOINT ["/bin/bash"]
+ENTRYPOINT ["/workspace/inference.sh"]

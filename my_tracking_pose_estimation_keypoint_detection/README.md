@@ -8,7 +8,7 @@
 
 | # | Модель | Задача | Лицензия | Особенность |
 |---|---|---|---|---|
-| 1 | **ByteTrack** | MOT (трекинг) | MIT | Трекер поверх файла детекций или YOLOv9 ONNX |
+| 1 | **ByteTrack** | MOT (трекинг) | MIT | Сам находит видео и YOLOv9 ONNX, либо читает JSON/CSV/YOLO txt |
 | 2 | **MMTracking** | MOT/SOT/VID | Apache 2.0 | Модульный конструктор |
 | 3 | **MMPose** | Pose estimation | Apache 2.0 | 2D body/face/hand/animal |
 | 4 | **RTMPose** | Pose (real-time) | Apache 2.0 | SOTA real-time, ONNX/TensorRT |
@@ -21,17 +21,16 @@
 
 **Лицензия:** MIT.
 
-**Что это:** не обучаемая модель, а алгоритм трекинга. На вход нужен `VIDEO` и либо `DETECTIONS` (JSON или CSV с рамками), либо `ONNX_PATH` с экспортом YOLOv9 из соседнего контейнера. Ultralytics не ставится: у того стека AGPL. Код ByteTrack закреплён на коммите `d1bf0191adff59bc8fcfeaa0b33d3d1642552a99`.
+**Что это:** не обучаемая модель, а алгоритм трекинга. Контейнер берёт `/workspace/videos/input.mp4` или первый ролик в папке. Рамки он ищет сам: `DETECTIONS` как JSON, CSV или папка YOLO txt, иначе `ONNX_PATH`, иначе свежий `.onnx` в `weights/yolov9` или `runs`. Стартовые веса YOLOv9 экспортируются соседним контейнером с `MODE=export`. Ultralytics не ставится: у того стека AGPL. Код ByteTrack закреплён на коммите `d1bf0191adff59bc8fcfeaa0b33d3d1642552a99`.
 
 **Docker:**
 ```bash
 docker build -f bytetrack_docker -t bytetrack .
 docker run --rm --gpus all --shm-size=8g \
   -v /path/to/videos:/workspace/videos \
+  -v /path/to/weights:/workspace/weights \
   -v /path/to/runs:/workspace/runs \
-  -e VIDEO=/workspace/videos/input.mp4 \
-  -e DETECTIONS=/workspace/runs/detections.json \
-  bytetrack python /workspace/track.py
+  bytetrack
 ```
 Когда выбирать: подсчёт объектов, анализ трафика, поведенческая аналитика.
 
@@ -44,8 +43,13 @@ Docker:
 
 ```bash
 docker build -f mmtracking_docker -t mmtracking .
-docker run ... -e CONFIG=configs/mot/deepsort/... mmtracking
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/datasets:/workspace/datasets \
+  -v /path/to/weights:/workspace/weights \
+  -v /path/to/work_dirs:/workspace/work_dirs \
+  mmtracking
 ```
+По умолчанию берётся `configs/mot/deepsort/deepsort_faster-rcnn_fpn_4e_mot17-private-half.py`. После обучения тест читает `work_dirs/mmtrack/latest.pth`. Если в датасете одна папка с кадрами, она идёт и в train, и в val.
 Когда выбирать: если ты уже в OpenMMLab, нужна модульность.
 
 ## MMPose
@@ -86,7 +90,7 @@ Docker:
 
 ```bash
 docker build -f rtmpose_docker -t rtmpose .
-docker run ... rtmpose python /workspace/inference.py --video input.mp4
+docker run ... -v /path/to/videos:/workspace/videos rtmpose
 ```
 
 Инференс идёт через rtmlib и уже скачанные ONNX. Обучение закреплено на MMPose v1.3.2, конфиг `configs/body_2d_keypoint/rtmpose/coco/rtmpose-s_8xb256-420e_coco-256x192.py`. Если смонтирован `weights/rtmpose`, обучение берёт локальный `rtmpose-s_simcc-coco_pt-aic-coco_420e-256x192-8edcf0d7_20230127.pth`. `LOAD_FROM=none` отключает это.
@@ -135,7 +139,7 @@ docker run ... -e NUM_KEYPOINTS=4 detectron2-kpts
 ### Если подходят несколько
 | Задача | Контейнеры | Чем отличаются |
 | --- | --- | --- |
-| Вести объект по видео | ByteTrack и MMTracking | ByteTrack — лёгкий трекер поверх уже готовых рамок детектора. MMTracking нужен, когда трекер, детектор и конфиг должны быть из OpenMMLab, включая SOT и VID. |
+| Вести объект по видео | ByteTrack и MMTracking | ByteTrack ведёт рамки из YOLOv9 ONNX или из файла детекций. MMTracking нужен, когда трекер, детектор и конфиг должны быть из OpenMMLab, включая SOT и VID. |
 | Поза человека | RTMPose и MMPose | RTMPose рассчитан на real-time и экспорт в ONNX. MMPose шире: тело, лицо, кисть, животные и смена конфига без отдельного контейнера. |
 | Свои точки на детали | MMPose Keypoint и Detectron2 Keypoint | MMPose Keypoint держит несколько классов и произвольное число точек. Detectron2 Keypoint проще, когда класс один. |
 
