@@ -26,11 +26,15 @@ RUN pip install --no-cache-dir \
     --index-url https://download.pytorch.org/whl/cu113
 
 # MMOCR v0.6.3
-RUN git clone -b 'v0.6.3' https://github.com/open-mmlab/mmocr.git . \
+RUN git clone https://github.com/open-mmlab/mmocr.git . \
+    && git fetch --depth 1 origin 26bc4713d4a451ed510a67be0a4fdd9903fd9011 \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -v -e .
 
 # MMDetection v2.27.0
-RUN git clone -b 'v2.27.0' https://github.com/open-mmlab/mmdetection.git /workspace/mmdetection \
+RUN git clone https://github.com/open-mmlab/mmdetection.git /workspace/mmdetection \
+    && git -C /workspace/mmdetection fetch --depth 1 origin 94afcdc6aa1e2c849c9d8334ec7730bb52b17922 \
+    && git -C /workspace/mmdetection checkout --detach FETCH_HEAD \
     && cd /workspace/mmdetection && pip install --no-cache-dir -v -e .
 
 # mmcv-full 1.7.0
@@ -40,7 +44,9 @@ RUN pip install --no-cache-dir \
 
 # mmdeploy v0.12.0
 RUN pip install --no-cache-dir pybind11 onnxruntime onnx onnxsim \
-    && git clone -b 'v0.12.0' https://github.com/open-mmlab/mmdeploy.git /workspace/mmdeploy \
+    && git clone https://github.com/open-mmlab/mmdeploy.git /workspace/mmdeploy \
+    && git -C /workspace/mmdeploy fetch --depth 1 origin c3986cebe8e3d5125e1b70fdde03bbbecfd0f6b1 \
+    && git -C /workspace/mmdeploy checkout --detach FETCH_HEAD \
     && cd /workspace/mmdeploy && pip install --no-cache-dir -v -e .
 
 # Дополнительные зависимости

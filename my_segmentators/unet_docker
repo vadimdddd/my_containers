@@ -32,13 +32,17 @@ RUN pip install --no-cache-dir \
     mmcv-full==1.7.0 \
     -f https://download.openmmlab.com/mmcv/dist/cu113/torch1.10.0/index.html
 
-RUN git clone -b 'v0.30.0' https://github.com/open-mmlab/mmsegmentation.git . \
+RUN git clone https://github.com/open-mmlab/mmsegmentation.git . \
+    && git fetch --depth 1 origin ed839828760a5f6193822e0bf3492b88ae6140da \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -v -e .
 
 RUN pip install --no-cache-dir mmdet==2.27.0
 
 RUN pip install --no-cache-dir pybind11 onnxruntime onnx onnxsim \
-    && git clone -b 'v0.12.0' https://github.com/open-mmlab/mmdeploy.git /workspace/mmdeploy \
+    && git clone https://github.com/open-mmlab/mmdeploy.git /workspace/mmdeploy \
+    && git -C /workspace/mmdeploy fetch --depth 1 origin c3986cebe8e3d5125e1b70fdde03bbbecfd0f6b1 \
+    && git -C /workspace/mmdeploy checkout --detach FETCH_HEAD \
     && cd /workspace/mmdeploy && pip install --no-cache-dir -v -e .
 
 RUN pip install --no-cache-dir \

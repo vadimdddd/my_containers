@@ -1,31 +1,17 @@
 # =============================================================================
 # yolov9_docker.dockerfile
-# YOLOv9 (MIT-лицензия) — полностью автоматический пайплайн:
-#   train > test .pth > export .onnx > test .onnx > plots
+# YOLOv9 MIT: train > test .pth > export .onnx > test .onnx > plots
 #
-# ЗАЧЕМ ЭТОТ ОБРАЗ:
-#   Один `docker run` выполняет все 5 стадий и на выходе даёт готовую .onnx
-#   модель + 6 логов (мастер-лог + 5 логов по стадиям) + 4 графика.
-#
-# ЛИЦЕНЗИЯ:
-#   MIT-сборка MultimediaTechLab/YOLO (не AGPL Ultralytics).
-#   Веса yolov9-*.pt из релизов WongKinYiu/yolov9 — отдельный артефакт,
-#   не подпадает под AGPL. Можно использовать в закрытых продуктах.
-#
-# СОВМЕСТИМОСТЬ ВЕРСИЙ (критично!):
-#   Код YOLOv9 жёстко завязан на torchvision.ops.nms из 0.11.0 и
-#   torch.cuda.amp.GradScaler из torch 1.10.0. Более новые версии ломают
-#   train_dual.py / val_dual.py. Поэтому PyTorch 1.10.0 + CUDA 11.3.
+# Code: MultimediaTechLab/YOLO at c4cb5f6f56102eceeaa7d75e23e1125cd0373eaf.
+# Train and validation go through yolo/lazy.py. The clone has no train_dual.py.
+# Starter weights: MultimediaTechLab v9-c.pt and v9-m.pt, MIT.
+# Base image: PyTorch 2.6.0 + CUDA 12.6, required by lightning in this clone.
 # =============================================================================
 
 # -----------------------------------------------------------------------------
-# БАЗОВЫЙ ОБРАЗ: PyTorch 1.10.0 + CUDA 11.3 + cuDNN 8 (devel)
-#
-# ПОЧЕМУ devel: содержит nvcc и заголовки CUDA — нужны для сборки
-#               C-расширений (pycocotools).
-# ПОЧЕМУ 1.10.0: единственная версия, совместимая с кодом YOLOv9.
+# Base image: PyTorch 2.6.0 + CUDA 12.6. lightning in this YOLO clone needs it.
 # -----------------------------------------------------------------------------
-FROM pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
 
 # -----------------------------------------------------------------------------
 # СИСТЕМНЫЕ ЗАВИСИМОСТИ
@@ -48,25 +34,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /workspace
 
 # -----------------------------------------------------------------------------
-# ФИКСАЦИЯ TORCHVISION
-#   Без torchvision не работают torchvision.ops.nms и box_iou.
-#   0.11.0 — единственная версия, совместимая с torch 1.10.0.
-#   --index-url cu113 — чтобы pip поставил GPU-сборку, а не CPU.
-# -----------------------------------------------------------------------------
-RUN pip install --no-cache-dir \
-    torchvision==0.11.0 torchaudio==0.10.0 \
-    --index-url https://download.pytorch.org/whl/cu113
-
-# -----------------------------------------------------------------------------
-# КЛОНИРОВАНИЕ MIT-РЕПОЗИТОРИЯ + ЗАВИСИМОСТИ
-#   MultimediaTechLab/YOLO — MIT-сборка YOLOv9. Содержит train_dual.py,
-#   val_dual.py, export.py, models/ с YAML-конфигами архитектур.
-#   requirements.txt — PyYAML, tqdm, matplotlib, seaborn, pandas, scipy и др.
+# MultimediaTechLab/YOLO, MIT. Entry point: yolo/lazy.py
+# torch and torchvision stay from the base image.
 # -----------------------------------------------------------------------------
 RUN git clone https://github.com/MultimediaTechLab/YOLO.git . \
     && git fetch --depth 1 origin c4cb5f6f56102eceeaa7d75e23e1125cd0373eaf \
     && git checkout --detach FETCH_HEAD \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir \
+        einops faster-coco-eval hydra-core lightning loguru rich wandb \
+        torchmetrics omegaconf pyyaml
 
 # -----------------------------------------------------------------------------
 # ДОПОЛНИТЕЛЬНЫЕ ЗАВИСИМОСТИ ДЛЯ ТЕСТА, ЭКСПОРТА И ГРАФИКОВ
@@ -104,6 +80,170 @@ RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs
 # =============================================================================
 # СТАДИЯ 1/5: ТРЕНИРОВКА
 # =============================================================================
+COPY <<'PYTHON' /workspace/prepare_yolo_dataset.py
+"""Turn the collection YOLO yaml into a MultimediaTechLab dataset config."""
+import os
+import shutil
+from pathlib import Path
+
+import yaml
+
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+
+
+def phase_name(value, default):
+    if not value:
+        return default
+    parts = Path(str(value).replace("\\", "/")).parts
+    if parts and parts[0] == "images":
+        return parts[-1]
+    return parts[-1] if parts else default
+
+
+def class_list_from(raw):
+    names = raw.get("class_list", raw.get("names"))
+    if isinstance(names, dict):
+        return [str(names[key]) for key in sorted(names, key=lambda item: int(item))]
+    if isinstance(names, list):
+        return [str(item) for item in names]
+    raise SystemExit("DATASET_CONFIG needs names or class_list")
+
+
+def convert_label_line(line):
+    parts = line.split()
+    if len(parts) != 5:
+        return line.strip()
+    cls, xc, yc, width, height = parts
+    xc, yc, width, height = map(float, (xc, yc, width, height))
+    x1, y1 = xc - width / 2.0, yc - height / 2.0
+    x2, y2 = xc + width / 2.0, yc + height / 2.0
+    return "%s %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f" % (cls, x1, y1, x2, y1, x2, y2, x1, y2)
+
+
+def link_or_copy(src, dst):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists() or dst.is_symlink():
+        dst.unlink()
+    try:
+        os.symlink(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def materialize_split(src_root, dst_root, src_phase, dst_phase):
+    src_images = src_root / "images" / src_phase
+    src_labels = src_root / "labels" / src_phase
+    if not src_images.is_dir():
+        raise SystemExit("missing images split: %s" % src_images)
+    dst_images = dst_root / "images" / dst_phase
+    dst_labels = dst_root / "labels" / dst_phase
+    dst_images.mkdir(parents=True, exist_ok=True)
+    dst_labels.mkdir(parents=True, exist_ok=True)
+    for image in sorted(src_images.iterdir()):
+        if image.suffix.lower() not in IMAGE_EXTS:
+            continue
+        link_or_copy(image.resolve(), dst_images / image.name)
+        label = src_labels / (image.stem + ".txt")
+        out_label = dst_labels / (image.stem + ".txt")
+        if not label.is_file():
+            out_label.write_text("", encoding="utf-8")
+            continue
+        lines = [convert_label_line(line) for line in label.read_text(encoding="utf-8").splitlines() if line.strip()]
+        out_label.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+
+
+def write_dataset_yaml(path, dataset_root, train_phase, val_phase, class_list):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "path": str(dataset_root).replace("\\", "/"),
+        "train": train_phase,
+        "validation": val_phase,
+        "class_num": len(class_list),
+        "class_list": class_list,
+    }
+    path.write_text(yaml.safe_dump(payload, sort_keys=False, allow_unicode=True), encoding="utf-8")
+
+
+def main():
+    cfg_path = Path(os.environ["DATASET_CONFIG"])
+    raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    src_root = Path(raw.get("path") or cfg_path.parent)
+    if not src_root.is_absolute():
+        src_root = (cfg_path.parent / src_root).resolve()
+    class_list = class_list_from(raw)
+    train_phase = phase_name(raw.get("train"), "train")
+    val_phase = phase_name(raw.get("validation") or raw.get("val"), "val")
+    test_phase = phase_name(raw.get("test"), "test")
+
+    dst_root = Path("/workspace/runs/yolo_dataset")
+    if dst_root.exists():
+        shutil.rmtree(dst_root)
+    materialize_split(src_root, dst_root, train_phase, "train")
+    materialize_split(src_root, dst_root, val_phase, "val")
+    test_images = src_root / "images" / test_phase
+    if test_images.is_dir():
+        materialize_split(src_root, dst_root, test_phase, "test")
+        test_name = "test"
+    else:
+        test_name = "val"
+
+    config_dir = Path("/workspace/yolo/config/dataset")
+    write_dataset_yaml(config_dir / "custom.yaml", dst_root, "train", "val", class_list)
+    write_dataset_yaml(config_dir / "custom_test.yaml", dst_root, "train", test_name, class_list)
+    Path("/workspace/runs/yolo_dataset/class_num.txt").write_text(str(len(class_list)), encoding="utf-8")
+    print("dataset:", dst_root)
+    print("classes:", len(class_list))
+    print("validation split: val")
+    print("test split:", test_name)
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+COPY <<'PYTHON' /workspace/collect_yolo_weights.py
+"""Copy the latest Lightning checkpoint into a plain YOLOv9 weight file."""
+import os
+from pathlib import Path
+
+import torch
+
+
+def unwrap(state):
+    if isinstance(state, dict) and "state_dict" in state:
+        state = state["state_dict"]
+    ema = {key.split("ema.", 1)[1]: value for key, value in state.items() if key.startswith("ema.")}
+    source = ema or state
+    cleaned = {}
+    for key, value in source.items():
+        name = key
+        for prefix in ("model.model.", "model."):
+            if name.startswith(prefix):
+                name = name[len(prefix):]
+                break
+        cleaned[name] = value
+    return cleaned
+
+
+def main():
+    run_name = os.environ.get("RUN_NAME", "yolov9-custom")
+    run_dir = Path("/workspace/runs/train") / run_name
+    dest = Path(os.environ.get("TRAINED_WEIGHTS", str(run_dir / "weights" / "best.pt")))
+    checkpoints = sorted(run_dir.rglob("*.ckpt"), key=lambda item: item.stat().st_mtime)
+    if not checkpoints:
+        raise SystemExit("no Lightning checkpoint under %s" % run_dir)
+    source = checkpoints[-1]
+    payload = torch.load(source, map_location="cpu", weights_only=False)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(unwrap(payload), dest)
+    print("checkpoint:", source)
+    print("weights:", dest)
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
 COPY <<'SHELL' /workspace/01_train.sh
 #!/bin/bash
 set -e
@@ -113,34 +253,40 @@ echo "=== YOLOv9 Training ==="
 echo "Timestamp: $(date)"
 echo "PyTorch: $(python -c 'import torch; print(torch.__version__, torch.version.cuda)')"
 echo "Dataset config: ${DATASET_CONFIG}"
-echo "Model config: ${MODEL_CFG}"
 if [ -z "${PRETRAINED_WEIGHTS:-}" ]; then
   if [ -f /workspace/weights/yolov9/v9-c.pt ]; then
     PRETRAINED_WEIGHTS=/workspace/weights/yolov9/v9-c.pt
-  elif [ -f /workspace/weights/yolov9/yolov9-c.pt ]; then
-    PRETRAINED_WEIGHTS=/workspace/weights/yolov9/yolov9-c.pt
   else
     PRETRAINED_WEIGHTS=/workspace/weights/yolov9/v9-c.pt
   fi
 fi
+MODEL_NAME=${MODEL_NAME:-v9-c}
+case "${MODEL_CFG:-}" in
+  *v9-m*|*yolov9-m*) MODEL_NAME=v9-m ;;
+  *v9-c*|*yolov9-c*) MODEL_NAME=v9-c ;;
+esac
+echo "Model: ${MODEL_NAME}"
 echo "Pretrained weights: ${PRETRAINED_WEIGHTS}"
 echo "Epochs: ${EPOCHS}, Batch: ${BATCH}, Device: ${DEVICE}"
 echo "---"
 
-python train_dual.py \
-    --workers ${WORKERS:-4} \
-    --device ${DEVICE:-0} \
-    --batch ${BATCH:-4} \
-    --data ${DATASET_CONFIG} \
-    --img ${IMG_SIZE:-640} \
-    --cfg ${MODEL_CFG:-models/detect/yolov9-c.yaml} \
-    --weights ${PRETRAINED_WEIGHTS} \
-    --name ${RUN_NAME:-yolov9-custom} \
-    --hyp ${HYP:-hyp.scratch-high.yaml} \
-    --min-items 0 \
-    --epochs ${EPOCHS:-300} \
-    --close-mosaic ${CLOSE_MOSAIC:-15}
+python /workspace/prepare_yolo_dataset.py
+cd /workspace
+python yolo/lazy.py \
+    task=train \
+    model=${MODEL_NAME} \
+    dataset=custom \
+    weight=${PRETRAINED_WEIGHTS} \
+    device=${DEVICE:-0} \
+    name=${RUN_NAME:-yolov9-custom} \
+    out_path=/workspace/runs \
+    use_wandb=False \
+    task.epoch=${EPOCHS:-300} \
+    task.data.batch_size=${BATCH:-4} \
+    cpu_num=${WORKERS:-4} \
+    image_size="[${IMG_SIZE:-640},${IMG_SIZE:-640}]"
 
+python /workspace/collect_yolo_weights.py
 echo "Training complete."
 } 2>&1 | tee $LOG_FILE
 SHELL
@@ -159,28 +305,42 @@ echo "Timestamp: $(date)"
 echo "Weights: ${TRAINED_WEIGHTS}"
 echo "---"
 
-python val_dual.py \
-    --data ${DATASET_CONFIG} \
-    --img ${IMG_SIZE:-640} \
-    --batch ${BATCH:-4} \
-    --conf ${CONF:-0.001} \
-    --iou ${IOU:-0.5} \
-    --device ${DEVICE:-0} \
-    --weights ${TRAINED_WEIGHTS} \
-    --name ${RUN_NAME:-yolov9-custom}
+if [ ! -f /workspace/yolo/config/dataset/custom.yaml ]; then
+  python /workspace/prepare_yolo_dataset.py
+fi
+MODEL_NAME=${MODEL_NAME:-v9-c}
+case "${MODEL_CFG:-}" in
+  *v9-m*|*yolov9-m*) MODEL_NAME=v9-m ;;
+  *v9-c*|*yolov9-c*) MODEL_NAME=v9-c ;;
+esac
+cd /workspace
+python yolo/lazy.py \
+    task=validation \
+    model=${MODEL_NAME} \
+    dataset=custom \
+    weight=${TRAINED_WEIGHTS} \
+    device=${DEVICE:-0} \
+    name=${RUN_NAME:-yolov9-custom}-val \
+    out_path=/workspace/runs \
+    use_wandb=False \
+    task.data.batch_size=${BATCH:-4} \
+    cpu_num=${WORKERS:-4} \
+    image_size="[${IMG_SIZE:-640},${IMG_SIZE:-640}]"
 
 echo "--- VAL complete, running TEST ---"
 
-python val_dual.py \
-    --data ${DATASET_CONFIG} \
-    --img ${IMG_SIZE:-640} \
-    --task test \
-    --batch ${BATCH:-4} \
-    --conf ${CONF:-0.001} \
-    --iou ${IOU:-0.5} \
-    --device ${DEVICE:-0} \
-    --weights ${TRAINED_WEIGHTS} \
-    --name ${RUN_NAME:-yolov9-custom}
+python yolo/lazy.py \
+    task=validation \
+    model=${MODEL_NAME} \
+    dataset=custom_test \
+    weight=${TRAINED_WEIGHTS} \
+    device=${DEVICE:-0} \
+    name=${RUN_NAME:-yolov9-custom}-test \
+    out_path=/workspace/runs \
+    use_wandb=False \
+    task.data.batch_size=${BATCH:-4} \
+    cpu_num=${WORKERS:-4} \
+    image_size="[${IMG_SIZE:-640},${IMG_SIZE:-640}]"
 
 echo "PTH test complete."
 } 2>&1 | tee $LOG_FILE
@@ -207,12 +367,35 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--weights", required=True)
     parser.add_argument("--imgsz", type=int, default=640)
+    parser.add_argument("--model", default="v9-c")
+    parser.add_argument("--class-num", type=int, default=0)
     args = parser.parse_args()
     weights = Path(args.weights)
+    class_num = args.class_num
+    class_file = Path("/workspace/runs/yolo_dataset/class_num.txt")
+    if class_num <= 0 and class_file.is_file():
+        class_num = int(class_file.read_text(encoding="utf-8").strip())
+    if class_num <= 0:
+        class_num = 80
+    if weights.suffix == ".ckpt":
+        import torch
+        payload = torch.load(weights, map_location="cpu", weights_only=False)
+        state = payload["state_dict"] if isinstance(payload, dict) and "state_dict" in payload else payload
+        cleaned = {}
+        for key, value in state.items():
+            name = key
+            for prefix in ("ema.model.model.", "model.model.", "ema.", "model."):
+                if name.startswith(prefix):
+                    name = name[len(prefix):]
+                    break
+            cleaned[name] = value
+        extracted = weights.with_suffix(".pt")
+        torch.save(cleaned, extracted)
+        weights = extracted
     config_dir = "/workspace/yolo/config"
     with initialize_config_dir(config_dir=config_dir, version_base=None):
-        cfg = compose(config_name="config", overrides=["model=v9-c", "device=cpu"])
-    model = create_model(cfg.model, class_num=cfg.dataset.class_num, weight_path=weights).eval().cpu()
+        cfg = compose(config_name="config", overrides=["model=%s" % args.model, "device=cpu"])
+    model = create_model(cfg.model, class_num=class_num, weight_path=weights).eval().cpu()
     dummy = torch.ones(1, 3, args.imgsz, args.imgsz)
     out_path = weights.with_suffix(".onnx")
     torch.onnx.export(model, dummy, str(out_path), input_names=["input"], opset_version=17)
@@ -243,7 +426,7 @@ fi
 echo "Weights: ${TRAINED_WEIGHTS}"
 echo "---"
 
-python /workspace/export_onnx.py --weights "${TRAINED_WEIGHTS}" --imgsz ${IMG_SIZE:-640}
+python /workspace/export_onnx.py --weights "${TRAINED_WEIGHTS}" --imgsz ${IMG_SIZE:-640} --model ${MODEL_NAME:-v9-c}
 
 echo "ONNX export complete."
 } 2>&1 | tee $LOG_FILE

@@ -602,7 +602,7 @@ export .onnx — экспорт для production.
 test .onnx — проверка, что экспорт не сломал качество.
 plots — графики: training curves, PR-curves (AUC-PR), confusion matrix, confidence profile.
 
-Инференс-контейнеры эту схему не проходят. Они сразу считают кадр или видео на готовых весах: Florence-2, Qwen3-VL, SigLIP 2, OWLv2, MM-Grounding-DINO в режиме поиска, SAM 2, EfficientSAM, RF-DETR-Seg, DINOv2, RapidOCR, PaddleOCR-VL, LightOnOCR, Depth Anything V2/3, ZoeDepth, MiDaS, UniFace, RetinaFace, LayoutParser, Table Transformer, VideoMAE, MMAction2, Real-ESRGAN, MMagic, RTMPose, ByteTrack, BigGAN, FLUX и SDXL.
+Инференс-контейнеры эту схему не проходят. Они сразу считают кадр или видео на готовых весах: Florence-2, Qwen3-VL, SigLIP 2, OWLv2, MM-Grounding-DINO в режиме поиска, SAM 2, EfficientSAM, RF-DETR-Seg, DINOv2, RapidOCR, PaddleOCR-VL, LightOnOCR, Depth Anything V2/3, ZoeDepth, MiDaS, UniFace, RetinaFace, LayoutParser, Table Transformer, VideoMAE, MMAction2, Real-ESRGAN, MMagic, ByteTrack, BigGAN, FLUX и SDXL. RTMPose по умолчанию тоже считает готовые ONNX; обучение включается через `MODE=train`.
 
 ### Единая структура логов
 ```text

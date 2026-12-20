@@ -90,10 +90,23 @@ Docker:
 
 ```bash
 docker build -f rtmpose_docker -t rtmpose .
-docker run ... -v /path/to/videos:/workspace/videos rtmpose
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/videos:/workspace/videos \
+  -v /path/to/runs:/workspace/runs \
+  -v /path/to/weights:/workspace/weights \
+  rtmpose
+
+# Обучение
+docker run --rm --gpus all --shm-size=8g \
+  -v /path/to/datasets:/workspace/datasets \
+  -v /path/to/work_dirs:/workspace/work_dirs \
+  -v /path/to/logs:/workspace/logs \
+  -v /path/to/weights:/workspace/weights \
+  -e MODE=train \
+  rtmpose
 ```
 
-Инференс идёт через rtmlib и уже скачанные ONNX. Обучение закреплено на MMPose v1.3.2, конфиг `configs/body_2d_keypoint/rtmpose/coco/rtmpose-s_8xb256-420e_coco-256x192.py`. Если смонтирован `weights/rtmpose`, обучение берёт локальный `rtmpose-s_simcc-coco_pt-aic-coco_420e-256x192-8edcf0d7_20230127.pth`. `LOAD_FROM=none` отключает это.
+По умолчанию контейнер запускает инференс через rtmlib и уже скачанные ONNX. `MODE=train` конвертирует LabelMe, если есть `obj.names`, и учит MMPose. Код закреплён на коммите `5408bc76f5b848cf925a0d1857899011d8c5b497` (тег v1.3.2), конфиг `configs/body_2d_keypoint/rtmpose/coco/rtmpose-s_8xb256-420e_coco-256x192.py`. Если смонтирован `weights/rtmpose`, обучение берёт локальный `rtmpose-s_simcc-coco_pt-aic-coco_420e-256x192-8edcf0d7_20230127.pth`. `LOAD_FROM=none` отключает это.
 Когда выбирать: real-time pose, edge deployment.
 
 ## MMPose Keypoint (custom)

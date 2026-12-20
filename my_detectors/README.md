@@ -96,7 +96,7 @@ docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
 ## Версии (уже зафиксированы в образах)
 | Модель | PyTorch | CUDA | Базовый образ |
 | --- | --- | --- | --- |
-| YOLOv9 (MIT) | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
+| YOLOv9 (MIT) | 2.6.0 | 12.6 | pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel |
 | RF-DETR | 2.6.0 | 12.6 | pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel |
 | D-FINE | 2.6.0 | 12.6 | pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel |
 | MMDetection | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
@@ -105,7 +105,7 @@ docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
 | Double Head | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
 | Faster R-CNN (MMDetection) | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
 | Cascade R-CNN | 1.10.0 | 11.3 | pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel |
-⚠️ YOLOv9, MMDetection, Detectron2, Faster R-CNN, Cascade R-CNN, Double Head жёстко завязаны на свои версии PyTorch. YOLOv9 — на torchvision.ops.nms из 0.11.0 и GradScaler из 1.10.0. MMDetection 2.27.0 — на mmcv-full 1.7.0 под torch 1.10.0 + cu113. Detectron2 v0.6 — на pre-built wheel под torch 1.10.0 + cu113. Не меняй базовые образы.
+⚠️ MMDetection, Detectron2, Faster R-CNN, Cascade R-CNN, Double Head жёстко завязаны на свои версии PyTorch. MMDetection 2.27.0 — на mmcv-full 1.7.0 под torch 1.10.0 + cu113. Detectron2 v0.6 — на pre-built wheel под torch 1.10.0 + cu113. YOLOv9 стоит на PyTorch 2.6.0: код MultimediaTechLab/YOLO идёт через lightning. Не меняй базовые образы.
 
 ⚠️ MMDetection3D v1.0.0rc5 требует MMCV 2.x + MMDetection 3.x + PyTorch 2.x + spconv 2.x. Это другая ветка OpenMMLab, несовместимая с MMDetection 2.27.0. Не путай образы.
 
@@ -122,8 +122,9 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
+    -v $(pwd)/weights:/workspace/weights \
     -e DATASET_CONFIG=/workspace/datasets/mydata.yaml \
-    -e MODEL_CFG=models/detect/yolov9-c.yaml \
+    -e MODEL_CFG=v9-c \
     -e PRETRAINED_WEIGHTS=/workspace/weights/yolov9/v9-c.pt \
     -e BATCH=4 -e EPOCHS=300 -e DEVICE=0 \
     -e RUN_NAME=yolov9-mydata \
@@ -165,7 +166,7 @@ names:
   1: defect
   2: joint
 ```
-Каждому изображению соответствует .txt-файл с разметкой в формате class_id x_center y_center width height (нормализованные координаты).
+Каждому изображению соответствует .txt-файл с разметкой в формате class_id x_center y_center width height (нормализованные координаты). Контейнер сам перекладывает этот yaml и метки в формат MultimediaTechLab: train/validation и полигон из четырёх углов рамки.
 
 RF-DETR и D-FINE — COCO-формат
 ```text
@@ -281,9 +282,9 @@ mkdir -p datasets runs logs work_dirs output
 | ./output | /workspace/output | Чекпоинты Detectron2 |
 
 ## YOLOv9 (MIT)
-Репозиторий: MultimediaTechLab/YOLO (MIT-сборка)
-Веса: WongKinYiu/yolov9 releases (MIT)
-Базовый образ: pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel
+Репозиторий: MultimediaTechLab/YOLO (MIT), коммит `c4cb5f6f56102eceeaa7d75e23e1125cd0373eaf`
+Веса: MultimediaTechLab/YOLO releases `v9-c.pt` и `v9-m.pt` (MIT)
+Базовый образ: pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
 
 ### Сборка и запуск
 ```bash
@@ -293,8 +294,9 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
+    -v $(pwd)/weights:/workspace/weights \
     -e DATASET_CONFIG=/workspace/datasets/mydata.yaml \
-    -e MODEL_CFG=models/detect/yolov9-c.yaml \
+    -e MODEL_CFG=v9-c \
     -e PRETRAINED_WEIGHTS=/workspace/weights/yolov9/v9-c.pt \
     -e BATCH=4 -e EPOCHS=300 -e DEVICE=0 \
     -e RUN_NAME=yolov9-mydata \
@@ -314,8 +316,8 @@ docker run -it --rm --gpus all --shm-size=8g \
 ### Переменные окружения
 | Переменная | Обязательна | Дефолт | Описание |
 | --- | --- | --- | --- |
-| DATASET_CONFIG | да | — | Путь к data.yaml |
-| MODEL_CFG | нет | models/detect/yolov9-c.yaml | YAML архитектуры |
+| DATASET_CONFIG | да | — | Путь к YOLO yaml. Контейнер собирает из него конфиг MultimediaTechLab |
+| MODEL_CFG | нет | v9-c | `v9-c` или `v9-m` |
 | PRETRAINED_WEIGHTS | нет | /workspace/weights/yolov9/v9-c.pt | Стартовые веса |
 | MODE | нет | train | `export` пропускает обучение и пишет ONNX стартовых весов |
 | BATCH | нет | 4 | Batch size |
@@ -802,7 +804,7 @@ generate(args) — согласовывает in_channels между backbone, n
 Логика: если CONFIG задан — используется готовый. Если нет — генерируется.
 
 01_train.py / 01_train.sh — тренировка
-YOLOv9: вызывает train_dual.py с параметрами из env.
+YOLOv9: вызывает `yolo/lazy.py task=train` с параметрами из env.
 
 RF-DETR / D-FINE: вызывает model.train() или train.py через torchrun.
 
@@ -820,7 +822,7 @@ Detectron2: использует DefaultTrainer из detectron2.engine.
 Почему это baseline: с этим результатом сравнивается ONNX-версия. Если mAP .pth и .onnx отличаются >0.5% — проблема в экспорте.
 
 03_export_onnx.py / 03_export_onnx.sh — экспорт в ONNX
-YOLOv9: python export.py --weights best.pt --include onnx --simplify.
+YOLOv9: `python /workspace/export_onnx.py --weights best.pt`.
 
 RF-DETR: model.export(output_dir=..., format="onnx") — нативно.
 
@@ -996,7 +998,7 @@ docker run --gpus all nvidia/cuda:12.6-base nvidia-smi
 Тренировка падает на импортах
 Подменили базовый образ на другую версию PyTorch. Проверь FROM в Dockerfile:
 
-Для YOLOv9, MMDetection, Detectron2, Faster R-CNN, Cascade R-CNN, Double Head — только pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel.
+Для MMDetection, Detectron2, Faster R-CNN, Cascade R-CNN, Double Head — только pytorch/pytorch:1.10.0-cuda11.3-cudnn8-devel. Для YOLOv9 — pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel.
 
 Для MMDetection3D — только pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel.
 

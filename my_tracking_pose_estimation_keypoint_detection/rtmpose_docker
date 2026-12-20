@@ -19,7 +19,9 @@ RUN pip install --no-cache-dir openmim \
     && mim install "mmcv==2.1.0" \
     && mim install "mmdet==3.2.0"
 
-RUN git clone -b v1.3.2 --depth 1 https://github.com/open-mmlab/mmpose.git . \
+RUN git clone https://github.com/open-mmlab/mmpose.git . \
+    && git fetch --depth 1 origin 5408bc76f5b848cf925a0d1857899011d8c5b497 \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir -v -e .
 
@@ -245,4 +247,20 @@ if __name__ == "__main__":
     main()
 PYTHON
 
-ENTRYPOINT ["python", "/workspace/inference.py"]
+
+COPY <<'SHELL' /workspace/pipeline.sh
+#!/bin/bash
+set -e
+mkdir -p /workspace/logs /workspace/runs
+if [ "${MODE:-infer}" = "train" ]; then
+  if [ -f /workspace/datasets/obj.names ]; then
+    python /workspace/00_convert.py 2>&1 | tee -a /workspace/logs/00_convert.log
+  fi
+  bash /workspace/01_train.sh
+  exit 0
+fi
+python /workspace/inference.py "$@"
+SHELL
+RUN chmod +x /workspace/pipeline.sh
+
+ENTRYPOINT ["/workspace/pipeline.sh"]

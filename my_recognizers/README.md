@@ -47,7 +47,7 @@
 - 5.71 страниц/сек на H100 (~493k страниц/день) за <$0.01 за 1000 страниц.
 - Скорость: 3.3× быстрее Chandra OCR, 1.7× быстрее OlmOCR, 5× быстрее dots.ocr [citation:7].
 
-**Варианты:** `LightOnOCR-2-1B` (лучший OCR), `-bbox` (bounding boxes), `-base` (для файн-тюнинга). Инференс берёт `weights/hf/lightonai/LightOnOCR-2-1B`. Файн-тюнинг берёт `weights/hf/lightonai/LightOnOCR-2-1B-base`. Ссылка на base: https://huggingface.co/lightonai/LightOnOCR-2-1B-base
+**Варианты:** `LightOnOCR-2-1B` (лучший OCR), `-bbox` (bounding boxes), `-base` (для файн-тюнинга). Инференс берёт `weights/hf/lightonai/LightOnOCR-2-1B`. По умолчанию читает все картинки и PDF в `/workspace/images` и пишет текст в `/workspace/runs/lightonocr`. Файн-тюнинг берёт `weights/hf/lightonai/LightOnOCR-2-1B-base`. Ссылка на base: https://huggingface.co/lightonai/LightOnOCR-2-1B-base
 
 **Файн-тюнинг:** LoRA/QLoRA. Требует 24GB+ VRAM для full-precision, ~8GB для 4-bit [citation:2][citation:8].
 
@@ -63,9 +63,10 @@ docker build -f lightonocr_docker -t lightonocr .
 # Инференс
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/images:/workspace/images \
+    -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
     -v $(pwd)/../weights:/workspace/weights \
-    lightonocr --image /workspace/images/doc.png
+    lightonocr
 
 # LoRA файн-тюнинг
 docker run -it --rm --gpus all --shm-size=8g \

@@ -37,7 +37,9 @@ RUN pip install --no-cache-dir \
 RUN pip install --no-cache-dir mmdet==2.27.0
 
 # MMTracking 0.14.0
-RUN git clone -b 'v0.14.0' https://github.com/open-mmlab/mmtracking.git . \
+RUN git clone https://github.com/open-mmlab/mmtracking.git . \
+    && git fetch --depth 1 origin ae4ccd79a91828ff9f0a85ccb3dbe14652e5872a \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -r requirements/build.txt \
     && pip install --no-cache-dir -v -e .
 

@@ -31,7 +31,9 @@ RUN pip install --no-cache-dir \
     -f https://download.openmmlab.com/mmcv/dist/cu113/torch1.10.0/index.html
 
 # MMagic (бывший MMEditing)
-RUN git clone -b 'v1.0.0' https://github.com/open-mmlab/mmagic.git . \
+RUN git clone https://github.com/open-mmlab/mmagic.git . \
+    && git fetch --depth 1 origin 4094cb3d2a0ba6a1da707aa731e08b18509789e2 \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir -v -e .
 

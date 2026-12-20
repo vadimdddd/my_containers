@@ -38,6 +38,7 @@ RUN pip install --no-cache-dir \
     bitsandbytes \
     datasets \
     Pillow \
+    pypdfium2 \
     opencv-python-headless \
     matplotlib seaborn pandas scipy
 
@@ -52,7 +53,7 @@ RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs
 # =============================================================================
 COPY <<'PYTHON' /workspace/inference.py
 """
-Инференс LightOnOCR-2-1B на изображениях.
+LightOnOCR inference on every image or PDF page in the input path.
 """
 import os, time, argparse
 import torch
@@ -69,28 +70,82 @@ import glob
 
 LONGEST_EDGE = 1540
 BASE_MODEL_ID = "lightonai/LightOnOCR-2-1B"
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}
 
-def resolve_image(path):
+
+def collect_inputs(path):
     if os.path.isfile(path):
-        return path
+        return [path]
     if os.path.isdir(path):
         files = []
-        for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.tif", "*.tiff", "*.bmp", "*.pdf"):
-            files.extend(glob.glob(os.path.join(path, ext)))
-        files = sorted(files)
+        for name in sorted(os.listdir(path)):
+            full = os.path.join(path, name)
+            ext = os.path.splitext(name)[1].lower()
+            if os.path.isfile(full) and (ext in IMAGE_EXTS or ext == ".pdf"):
+                files.append(full)
         if files:
-            return files[0]
-    raise SystemExit("No image found at %s" % path)
+            return files
+    raise SystemExit("No image or PDF found at %s" % path)
+
+
+def load_pages(path):
+    ext = os.path.splitext(path)[1].lower()
+    if ext != ".pdf":
+        return [(path, Image.open(path).convert("RGB"))]
+    import pypdfium2 as pdfium
+    document = pdfium.PdfDocument(path)
+    pages = []
+    stem = os.path.splitext(os.path.basename(path))[0]
+    for index in range(len(document)):
+        page = document[index]
+        bitmap = page.render(scale=2).to_pil().convert("RGB")
+        pages.append(("%s#page-%d" % (path, index + 1), bitmap))
+        page.close()
+    document.close()
+    if not pages:
+        raise SystemExit("PDF has no pages: %s" % path)
+    return pages
+
+
+def recognize(processor, model, image):
+    messages = [{"role": "user", "content": [{"type": "image"}]}]
+    text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    inputs = processor(
+        text=text,
+        images=[image],
+        return_tensors="pt",
+        size={"longest_edge": LONGEST_EDGE},
+    ).to(model.device)
+    with torch.no_grad():
+        generated_ids = model.generate(
+            **inputs,
+            max_new_tokens=4096,
+            do_sample=False,
+        )
+    return processor.batch_decode(generated_ids, skip_special_tokens=True)[0]
+
+
+def output_name(label):
+    base = os.path.basename(label).replace("#", "_")
+    stem = os.path.splitext(base)[0]
+    if "#page-" in label:
+        stem = label.split("#", 1)[0]
+        stem = os.path.splitext(os.path.basename(stem))[0] + "_" + label.split("#", 1)[1]
+    return stem + ".txt"
+
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--image", default=os.environ.get("INPUT", "/workspace/images"), help="Path to image or PDF")
+    p.add_argument("--image", default=os.environ.get("INPUT", "/workspace/images"), help="Path to image, PDF, or folder")
+    p.add_argument("--output", default=os.environ.get("OUTPUT", "/workspace/runs/lightonocr"))
     p.add_argument("--log", default="/workspace/logs/inference.log")
     args = p.parse_args()
-    args.image = resolve_image(args.image)
+    inputs = collect_inputs(args.image)
+    os.makedirs(args.output, exist_ok=True)
+    os.makedirs(os.path.dirname(args.log) or ".", exist_ok=True)
 
-    with open(args.log, "a") as f:
-        f.write(f"=== LightOnOCR Inference ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+    with open(args.log, "a", encoding="utf-8") as f:
+        f.write("=== LightOnOCR Inference ===\nTimestamp: %s\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
 
     processor = LightOnOcrProcessor.from_pretrained(resolve_model(BASE_MODEL_ID))
     processor.tokenizer.padding_side = "left"
@@ -102,34 +157,16 @@ def main():
     )
     model.eval()
 
-    image = Image.open(args.image).convert("RGB")
-
-    messages = [
-        {"role": "user", "content": [{"type": "image"}]},
-    ]
-
-    text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    inputs = processor(
-        text=text,
-        images=[image],
-        return_tensors="pt",
-        size={"longest_edge": LONGEST_EDGE},
-    ).to(model.device)
-
-    with torch.no_grad():
-        generated_ids = model.generate(
-            **inputs,
-            max_new_tokens=4096,
-            do_sample=False,
-        )
-
-    result = processor.batch_decode(generated_ids, skip_special_tokens=True)[0]
-
-    with open(args.log, "a") as f:
-        f.write(f"Image: {args.image}\n")
-        f.write(f"Result:\n{result}\n")
-
-    print(result)
+    for source in inputs:
+        for label, image in load_pages(source):
+            result = recognize(processor, model, image)
+            out_path = os.path.join(args.output, output_name(label))
+            with open(out_path, "w", encoding="utf-8") as handle:
+                handle.write(result)
+            with open(args.log, "a", encoding="utf-8") as f:
+                f.write("Image: %s\nResult file: %s\nResult:\n%s\n" % (label, out_path, result))
+            print("=== %s ===" % label)
+            print(result)
 
 if __name__ == "__main__":
     main()

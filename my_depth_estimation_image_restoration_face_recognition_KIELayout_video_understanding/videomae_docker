@@ -21,7 +21,9 @@ RUN pip install --no-cache-dir \
     mmcv-full==1.7.0 \
     -f https://download.openmmlab.com/mmcv/dist/cu113/torch1.10.0/index.html
 
-RUN git clone -b 'v1.0.0' https://github.com/open-mmlab/mmaction2.git . \
+RUN git clone https://github.com/open-mmlab/mmaction2.git . \
+    && git fetch --depth 1 origin f05b1ddc4b920a693638d44c73f9cde9eabef6be \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir -v -e .
 

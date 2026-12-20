@@ -21,7 +21,9 @@ RUN pip install --no-cache-dir \
     mmcv-full==1.7.0 \
     -f https://download.openmmlab.com/mmcv/dist/cu113/torch1.10.0/index.html
 
-RUN git clone -b 'v0.29.0' https://github.com/open-mmlab/mmpose.git . \
+RUN git clone https://github.com/open-mmlab/mmpose.git . \
+    && git fetch --depth 1 origin 0d9a00c1d64b68999e4b2a4ee5ed0d5ac2c3e296 \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir -v -e .
 

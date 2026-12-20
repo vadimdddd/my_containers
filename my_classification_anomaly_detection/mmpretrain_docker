@@ -30,7 +30,9 @@ RUN pip install --no-cache-dir \
     mmcv-full==1.7.0 \
     -f https://download.openmmlab.com/mmcv/dist/cu113/torch1.10.0/index.html
 
-RUN git clone -b 'v1.0.0rc8' https://github.com/open-mmlab/mmpretrain.git . \
+RUN git clone https://github.com/open-mmlab/mmpretrain.git . \
+    && git fetch --depth 1 origin 4dd8a861456a88966f1672060c1f7b24f05ec363 \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -v -e .
 
 RUN pip install --no-cache-dir \

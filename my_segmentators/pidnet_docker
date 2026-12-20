@@ -19,11 +19,15 @@ RUN pip install --no-cache-dir openmim \
     && mim install "mmengine>=0.7.0,<1.0.0" \
     && mim install "mmcv==2.1.0"
 
-RUN git clone -b v1.2.2 --depth 1 https://github.com/open-mmlab/mmsegmentation.git . \
+RUN git clone https://github.com/open-mmlab/mmsegmentation.git . \
+    && git fetch --depth 1 origin c685fe6767c4cadf6b051983ca6208f1b9d1ccb8 \
+    && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -v -e .
 
 RUN pip install --no-cache-dir pybind11 onnxruntime onnx onnxsim \
-    && git clone -b v1.3.1 --depth 1 https://github.com/open-mmlab/mmdeploy.git /workspace/mmdeploy \
+    && git clone https://github.com/open-mmlab/mmdeploy.git /workspace/mmdeploy \
+    && git -C /workspace/mmdeploy fetch --depth 1 origin bc75c9d6c8940aa03d0e1e5b5962bd930478ba77 \
+    && git -C /workspace/mmdeploy checkout --detach FETCH_HEAD \
     && cd /workspace/mmdeploy && pip install --no-cache-dir -v -e .
 
 RUN pip install --no-cache-dir \
