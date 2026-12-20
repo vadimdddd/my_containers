@@ -42,7 +42,7 @@ RUN pip install --no-cache-dir \
     opencv-python-headless \
     matplotlib seaborn pandas scipy
 
-RUN mkdir -p /workspace/onnx /workspace/runs /workspace/logs
+RUN mkdir -p /workspace/onnx /workspace/runs /workspace/logs /workspace/calib
 
 # =============================================================================
 # ONNX > TensorRT ENGINE
@@ -54,59 +54,193 @@ COPY <<'PYTHON' /workspace/build_engine.py
 РЕЖИМЫ:
   FP32: максимальная точность
   FP16: баланс (рекомендуется)
-  INT8: максимальная скорость (нужен calibration dataset)
+  INT8: максимальная скорость, нужна папка с калибровочными кадрами
 """
-import os, time, argparse
+import argparse
+import os
+import time
+from pathlib import Path
+
+import numpy as np
 import tensorrt as trt
 
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+
+
+def parse_shape(text):
+    shape = tuple(int(part) for part in text.split(","))
+    if len(shape) != 4:
+        raise SystemExit("SHAPE must be N,C,H,W")
+    return shape
+
+
+def list_calib_images(calib_dir):
+    root = Path(calib_dir)
+    if not root.is_dir():
+        return []
+    files = []
+    for path in sorted(root.rglob("*")):
+        if path.is_file() and path.suffix.lower() in IMAGE_EXTS:
+            files.append(path)
+    return files
+
+
+def load_calib_batch(path, shape):
+    import cv2
+
+    _, channels, height, width = shape
+    image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+    if image is None:
+        raw = np.fromfile(str(path), dtype=np.uint8)
+        image = cv2.imdecode(raw, cv2.IMREAD_COLOR)
+    if image is None:
+        raise RuntimeError("cannot read calibration image: %s" % path)
+    image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    image = cv2.resize(image, (width, height))
+    tensor = image.astype(np.float32) / 255.0
+    if channels == 1:
+        tensor = tensor.mean(axis=2, keepdims=True)
+    elif channels != 3:
+        raise SystemExit("INT8 calibration supports 1 or 3 channels, got %s" % channels)
+    tensor = np.transpose(tensor, (2, 0, 1))[None, ...]
+    if shape[0] != 1:
+        tensor = np.repeat(tensor, shape[0], axis=0)
+    return np.ascontiguousarray(tensor)
+
+
+class ImageCalibrator(trt.IInt8EntropyCalibrator2):
+    def __init__(self, image_paths, shape, cache_path):
+        super().__init__()
+        import pycuda.autoinit  # noqa: F401
+        import pycuda.driver as cuda
+
+        self.cuda = cuda
+        self.image_paths = list(image_paths)
+        self.shape = shape
+        self.cache_path = Path(cache_path)
+        self.index = 0
+        sample = load_calib_batch(self.image_paths[0], shape)
+        self.device_input = cuda.mem_alloc(sample.nbytes)
+
+    def get_batch_size(self):
+        return self.shape[0]
+
+    def get_batch(self, names):
+        if self.index >= len(self.image_paths):
+            return None
+        batch = load_calib_batch(self.image_paths[self.index], self.shape)
+        self.index += 1
+        self.cuda.memcpy_htod(self.device_input, batch)
+        return [int(self.device_input)]
+
+    def read_calibration_cache(self):
+        if self.cache_path.is_file():
+            return self.cache_path.read_bytes()
+        return None
+
+    def write_calibration_cache(self, cache):
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        self.cache_path.write_bytes(bytes(cache))
+
+
+def add_shape_profile(builder, network, config, shape):
+    needs_profile = False
+    for index in range(network.num_inputs):
+        dims = tuple(network.get_input(index).shape)
+        if any(dim < 0 for dim in dims):
+            needs_profile = True
+            break
+    if not needs_profile:
+        return
+    profile = builder.create_optimization_profile()
+    for index in range(network.num_inputs):
+        tensor = network.get_input(index)
+        dims = tuple(tensor.shape)
+        if any(dim < 0 for dim in dims):
+            if len(dims) != len(shape):
+                raise SystemExit(
+                    "dynamic input %s has rank %s, SHAPE has rank %s"
+                    % (tensor.name, len(dims), len(shape))
+                )
+            profile.set_shape(tensor.name, shape, shape, shape)
+    config.add_optimization_profile(profile)
+
+
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--onnx", required=True)
-    p.add_argument("--engine", default="/workspace/runs/model.engine")
-    p.add_argument("--precision", default="fp16", choices=["fp32", "fp16", "int8"])
-    p.add_argument("--workspace", type=int, default=4096)
-    p.add_argument("--log", default="/workspace/logs/tensorrt.log")
-    args = p.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--onnx", required=True)
+    parser.add_argument("--engine", default="/workspace/runs/model.engine")
+    parser.add_argument("--precision", default="fp16", choices=["fp32", "fp16", "int8"])
+    parser.add_argument("--workspace", type=int, default=4096)
+    parser.add_argument("--shape", default="1,3,640,640")
+    parser.add_argument("--calib", default="/workspace/calib")
+    parser.add_argument("--cache", default="/workspace/runs/calibration.cache")
+    parser.add_argument("--log", default="/workspace/logs/tensorrt.log")
+    args = parser.parse_args()
+    shape = parse_shape(args.shape)
 
-    os.makedirs(os.path.dirname(args.engine), exist_ok=True)
+    os.makedirs(os.path.dirname(args.engine) or ".", exist_ok=True)
+    os.makedirs(os.path.dirname(args.log) or ".", exist_ok=True)
 
-    with open(args.log, "a") as f:
-        f.write(f"=== TensorRT Engine Build ===\n")
-        f.write(f"Timestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
-        f.write(f"ONNX: {args.onnx}, Precision: {args.precision}\n")
+    with open(args.log, "a") as handle:
+        handle.write("=== TensorRT Engine Build ===\n")
+        handle.write("Timestamp: %s\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+        handle.write("ONNX: %s, Precision: %s\n" % (args.onnx, args.precision))
 
     logger = trt.Logger(trt.Logger.INFO)
     builder = trt.Builder(logger)
-    network = builder.create_network(
-        1 << int(trt.NetworkDefinitionCreationFlag.EXPLICIT_BATCH))
-    parser = trt.OnnxParser(network, logger)
+    network = builder.create_network(0)
+    parser_onnx = trt.OnnxParser(network, logger)
 
-    with open(args.onnx, 'rb') as f:
-        if not parser.parse(f.read()):
-            for i in range(parser.num_errors):
-                print(parser.get_error(i))
+    with open(args.onnx, "rb") as handle:
+        if not parser_onnx.parse(handle.read()):
+            for index in range(parser_onnx.num_errors):
+                print(parser_onnx.get_error(index))
             raise RuntimeError("ONNX parse failed")
 
     config = builder.create_builder_config()
     config.set_memory_pool_limit(
-        trt.MemoryPoolType.WORKSPACE, args.workspace * (1 << 20))
+        trt.MemoryPoolType.WORKSPACE, args.workspace * (1 << 20)
+    )
+    add_shape_profile(builder, network, config, shape)
 
-    if args.precision == "fp16" and builder.platform_has_fast_fp16:
+    calibrator = None
+    if args.precision == "fp16":
+        if not builder.platform_has_fast_fp16:
+            raise SystemExit("this GPU has no fast FP16")
         config.set_flag(trt.BuilderFlag.FP16)
-    elif args.precision == "int8" and builder.platform_has_fast_int8:
+    elif args.precision == "int8":
+        if not builder.platform_has_fast_int8:
+            raise SystemExit("this GPU has no fast INT8")
+        images = list_calib_images(args.calib)
+        if not images:
+            raise SystemExit(
+                "INT8 needs calibration images in %s. "
+                "Mount a folder with 100-500 frames or set CALIB_DIR."
+                % args.calib
+            )
+        calibrator = ImageCalibrator(images, shape, args.cache)
         config.set_flag(trt.BuilderFlag.INT8)
+        if builder.platform_has_fast_fp16:
+            config.set_flag(trt.BuilderFlag.FP16)
+        config.int8_calibrator = calibrator
+        with open(args.log, "a") as handle:
+            handle.write("Calibration images: %s\n" % len(images))
 
     t0 = time.perf_counter()
     serialized_engine = builder.build_serialized_network(network, config)
     build_time = time.perf_counter() - t0
+    if serialized_engine is None:
+        raise RuntimeError("TensorRT engine build failed")
 
-    with open(args.engine, 'wb') as f:
-        f.write(serialized_engine)
+    with open(args.engine, "wb") as handle:
+        handle.write(serialized_engine)
 
-    with open(args.log, "a") as f:
-        f.write(f"Engine: {args.engine}, build time: {build_time:.2f}s\n")
+    with open(args.log, "a") as handle:
+        handle.write("Engine: %s, build time: %.2fs\n" % (args.engine, build_time))
 
-    print(f"Engine built: {args.engine} ({build_time:.2f}s)")
+    print("Engine built: %s (%.2fs)" % (args.engine, build_time))
+
 
 if __name__ == "__main__":
     main()
@@ -117,73 +251,116 @@ PYTHON
 # =============================================================================
 COPY <<'PYTHON' /workspace/benchmark.py
 """
-Сравнение latency: ONNX Runtime vs TensorRT.
+Сравнение latency: ONNX Runtime vs TensorRT 10.
 """
-import os, time, argparse
+import argparse
+import os
+import time
+
 import numpy as np
-import tensorrt as trt
 import onnxruntime as ort
+import pycuda.autoinit  # noqa: F401
 import pycuda.driver as cuda
-import pycuda.autoinit
+import tensorrt as trt
+
+
+def parse_shape(text):
+    return tuple(int(part) for part in text.split(","))
+
+
+def concrete_shape(engine, context, name, fallback):
+    shape = tuple(engine.get_tensor_shape(name))
+    if any(dim < 0 for dim in shape):
+        context.set_input_shape(name, fallback)
+        shape = tuple(context.get_tensor_shape(name))
+    if any(dim < 0 for dim in shape):
+        raise RuntimeError("dynamic shape remains for %s: %s" % (name, shape))
+    return shape
+
 
 def benchmark_trt(engine_path, input_shape, n_runs=100):
     logger = trt.Logger(trt.Logger.ERROR)
-    with open(engine_path, 'rb') as f:
+    with open(engine_path, "rb") as handle:
         runtime = trt.Runtime(logger)
-        engine = runtime.deserialize_cuda_engine(f.read())
+        engine = runtime.deserialize_cuda_engine(handle.read())
+    if engine is None:
+        raise RuntimeError("engine deserialization failed")
     context = engine.create_execution_context()
 
-    bindings = []
-    for binding in engine:
-        shape = engine.get_binding_shape(binding)
-        size = trt.volume(shape)
-        dtype = trt.nptype(engine.get_binding_dtype(binding))
-        host_mem = cuda.pagelocked_empty(size, dtype)
-        device_mem = cuda.mem_alloc(host_mem.nbytes)
-        bindings.append(int(device_mem))
+    held = []
+    for index in range(engine.num_io_tensors):
+        name = engine.get_tensor_name(index)
+        is_input = engine.get_tensor_mode(name) == trt.TensorIOMode.INPUT
+        if is_input:
+            shape = concrete_shape(engine, context, name, input_shape)
+        else:
+            shape = tuple(context.get_tensor_shape(name))
+            if any(dim < 0 for dim in shape):
+                raise RuntimeError("output shape is still dynamic: %s %s" % (name, shape))
+        dtype = trt.nptype(engine.get_tensor_dtype(name))
+        host = cuda.pagelocked_empty(int(trt.volume(shape)), dtype)
+        device = cuda.mem_alloc(host.nbytes)
+        context.set_tensor_address(name, int(device))
+        if is_input:
+            host[:] = np.random.randn(*shape).astype(dtype).ravel()
+            cuda.memcpy_htod(device, host)
+        held.append((host, device))
 
     stream = cuda.Stream()
+    for _ in range(10):
+        context.execute_async_v3(stream_handle=stream.handle)
+        stream.synchronize()
+
     latencies = []
     for _ in range(n_runs):
         t0 = time.perf_counter()
-        context.execute_async_v2(bindings=bindings, stream_handle=stream.handle)
+        context.execute_async_v3(stream_handle=stream.handle)
         stream.synchronize()
         latencies.append((time.perf_counter() - t0) * 1000)
-    return np.mean(latencies), np.percentile(latencies, 95)
+    return float(np.mean(latencies)), float(np.percentile(latencies, 95))
+
 
 def benchmark_onnx(onnx_path, input_shape, n_runs=100):
     session = ort.InferenceSession(
-        onnx_path, providers=["CUDAExecutionProvider"])
+        onnx_path, providers=["CUDAExecutionProvider", "CPUExecutionProvider"]
+    )
     input_name = session.get_inputs()[0].name
     dummy = np.random.randn(*input_shape).astype(np.float32)
+    for _ in range(10):
+        session.run(None, {input_name: dummy})
     latencies = []
     for _ in range(n_runs):
         t0 = time.perf_counter()
         session.run(None, {input_name: dummy})
         latencies.append((time.perf_counter() - t0) * 1000)
-    return np.mean(latencies), np.percentile(latencies, 95)
+    return float(np.mean(latencies)), float(np.percentile(latencies, 95))
+
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--engine", required=True)
-    p.add_argument("--onnx", required=True)
-    p.add_argument("--shape", default="1,3,640,640")
-    p.add_argument("--log", default="/workspace/logs/benchmark.log")
-    args = p.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--engine", required=True)
+    parser.add_argument("--onnx", required=True)
+    parser.add_argument("--shape", default="1,3,640,640")
+    parser.add_argument("--log", default="/workspace/logs/benchmark.log")
+    args = parser.parse_args()
 
-    shape = tuple(map(int, args.shape.split(",")))
+    os.makedirs(os.path.dirname(args.log) or ".", exist_ok=True)
+    shape = parse_shape(args.shape)
     trt_mean, trt_p95 = benchmark_trt(args.engine, shape)
     ort_mean, ort_p95 = benchmark_onnx(args.onnx, shape)
-    speedup = ort_mean / trt_mean
+    speedup = ort_mean / trt_mean if trt_mean else 0.0
 
-    with open(args.log, "a") as f:
-        f.write(f"=== Benchmark ===\n")
-        f.write(f"TensorRT: {trt_mean:.2f}ms (p95={trt_p95:.2f}ms)\n")
-        f.write(f"ONNX RT:  {ort_mean:.2f}ms (p95={ort_p95:.2f}ms)\n")
-        f.write(f"Speedup: {speedup:.2f}x\n")
+    with open(args.log, "a") as handle:
+        handle.write("=== Benchmark ===\n")
+        handle.write("TensorRT: %.2fms (p95=%.2fms)\n" % (trt_mean, trt_p95))
+        handle.write("ONNX RT:  %.2fms (p95=%.2fms)\n" % (ort_mean, ort_p95))
+        handle.write("Speedup: %.2fx\n" % speedup)
 
-    print(f"TensorRT: {trt_mean:.2f}ms | "
-          f"ONNX RT: {ort_mean:.2f}ms | Speedup: {speedup:.2f}x")
+    print(
+        "TensorRT: %.2fms | ONNX RT: %.2fms | Speedup: %.2fx"
+        % (trt_mean, ort_mean, speedup)
+    )
+
 
 if __name__ == "__main__":
     main()
@@ -193,12 +370,13 @@ COPY <<'SHELL' /workspace/pipeline.sh
 #!/bin/bash
 set -e
 
-mkdir -p /workspace/onnx /workspace/runs /workspace/logs
+mkdir -p /workspace/onnx /workspace/runs /workspace/logs /workspace/calib
 
 MODE=${MODE:-all}
 PRECISION=${PRECISION:-fp16}
 WORKSPACE_MB=${WORKSPACE:-4096}
 SHAPE=${SHAPE:-1,3,640,640}
+CALIB_DIR=${CALIB_DIR:-/workspace/calib}
 
 find_onnx() {
     if [ -n "${ONNX_PATH:-}" ]; then
@@ -230,13 +408,16 @@ echo "TensorRT mode: ${MODE}"
 echo "ONNX: ${ONNX_FILE}"
 echo "Engine: ${ENGINE_FILE}"
 echo "Precision: ${PRECISION}"
+echo "Shape: ${SHAPE}"
 
 build_engine() {
     python /workspace/build_engine.py \
         --onnx "${ONNX_FILE}" \
         --engine "${ENGINE_FILE}" \
         --precision "${PRECISION}" \
-        --workspace "${WORKSPACE_MB}"
+        --workspace "${WORKSPACE_MB}" \
+        --shape "${SHAPE}" \
+        --calib "${CALIB_DIR}"
 }
 
 run_benchmark() {

@@ -2,10 +2,16 @@
 from __future__ import annotations
 
 import ast
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SHA_RE = re.compile(r"fetch --depth 1 origin ([0-9a-f]{40})")
+CLONE_RE = re.compile(r"\bgit(?:\s+-C\s+\S+)?\s+clone\b")
+MANUAL_PYTHON_RE = re.compile(
+    r"(?m)^[ \t]*[A-Za-z0-9._-]+[ \t]+python[ \t]+/workspace/"
+)
 
 
 def fail(message: str) -> None:
@@ -33,6 +39,43 @@ def heredoc_tag(line: str) -> str | None:
     return rest[1:end]
 
 
+def run_blocks(lines: list[str]) -> list[tuple[int, str]]:
+    blocks = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if line.startswith("RUN "):
+            start = index + 1
+            chunk = [line]
+            while chunk[-1].rstrip().endswith("\\") and index + 1 < len(lines):
+                index += 1
+                chunk.append(lines[index])
+            blocks.append((start, "\n".join(chunk)))
+        index += 1
+    return blocks
+
+
+def check_clones(path: Path, lines: list[str]) -> None:
+    rel = path.relative_to(ROOT)
+    for start, block in run_blocks(lines):
+        if not CLONE_RE.search(block):
+            continue
+        if not SHA_RE.search(block):
+            fail(f"{rel}:{start}: git clone is not pinned to a commit SHA")
+        if "checkout --detach FETCH_HEAD" not in block:
+            fail(f"{rel}:{start}: git clone does not checkout the pinned commit")
+
+
+def check_entrypoint(path: Path, lines: list[str]) -> None:
+    rel = path.relative_to(ROOT)
+    entries = [line for line in lines if line.startswith("ENTRYPOINT ")]
+    if not entries:
+        fail(f"{rel}: missing ENTRYPOINT")
+    entry = entries[-1]
+    if "/bin/bash" in entry or entry.strip() in {'ENTRYPOINT ["bash"]', "ENTRYPOINT bash"}:
+        fail(f"{rel}: ENTRYPOINT is a bare shell")
+
+
 def check_dockerfile(path: Path) -> int:
     raw = path.read_bytes()
     if b"\x00" in raw:
@@ -44,6 +87,8 @@ def check_dockerfile(path: Path) -> int:
     lines = text.splitlines()
     if not any(line.startswith("FROM ") for line in lines):
         fail(f"{path.relative_to(ROOT)}: missing FROM")
+    check_clones(path, lines)
+    check_entrypoint(path, lines)
     python_blocks = 0
     index = 0
     while index < len(lines):
@@ -80,10 +125,13 @@ def check_readme(path: Path) -> None:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as exc:
         fail(f"{path.relative_to(ROOT)}: not UTF-8 ({exc})")
+    rel = path.relative_to(ROOT)
     if "train_dual.py" in text:
-        fail(f"{path.relative_to(ROOT)}: mentions train_dual.py")
+        fail(f"{rel}: mentions train_dual.py")
     if "git clone -b" in text:
-        fail(f"{path.relative_to(ROOT)}: mentions floating git clone -b")
+        fail(f"{rel}: mentions floating git clone -b")
+    if MANUAL_PYTHON_RE.search(text):
+        fail(f"{rel}: docker run asks to append python /workspace/...")
 
 
 def main() -> None:

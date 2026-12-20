@@ -58,6 +58,7 @@ ONNX 1.15+.
 ├── README.md
 │
 ├── onnx/                        # монтируется → /workspace/onnx (входные ONNX)
+├── calib/                       # монтируется → /workspace/calib (кадры для INT8)
 ├── runs/                        # монтируется → /workspace/runs (engine файлы)
 └── logs/                        # монтируется → /workspace/logs (логи)
 ```
@@ -89,6 +90,16 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/logs:/workspace/logs \
     -e MODE=benchmark \
     tensorrt-opt
+
+# INT8: калибровка по кадрам из calib/
+docker run -it --rm --gpus all --shm-size=8g \
+    -v $(pwd)/onnx:/workspace/onnx \
+    -v $(pwd)/calib:/workspace/calib \
+    -v $(pwd)/runs:/workspace/runs \
+    -v $(pwd)/logs:/workspace/logs \
+    -e MODE=build \
+    -e PRECISION=int8 \
+    tensorrt-opt
 ```
 
 Если в `onnx/` лежит не `model.onnx`, контейнер берёт первый найденный `.onnx`. Явный путь задаётся через `ONNX_PATH`.
@@ -101,7 +112,7 @@ docker run -it --rm --gpus all --shm-size=8g \
 | INT8 | Сниженная | 3-5x быстрее FP32 | Максимальная скорость, нужен calibration dataset |
 Рекомендация: начинай с FP16 — это баланс точности и скорости. Если mAP/mIoU падает незначительно (≤0.5%), а latency критична — пробуй INT8.
 
-INT8 требует calibration dataset — репрезентативная выборка изображений (100–500 штук), на которой TensorRT калибрует диапазоны активаций. Без калибровки INT8 даст плохие результаты.
+INT8 требует calibration dataset — репрезентативная выборка изображений (100–500 штук) в `calib/`. Контейнер читает jpg/png, приводит кадр к `SHAPE` и делит на 255. Без кадров сборка INT8 останавливается с ошибкой.
 
 ### Переменные окружения
 | Переменная | Обязательна | Дефолт | Описание |
@@ -111,7 +122,8 @@ INT8 требует calibration dataset — репрезентативная в�
 | ENGINE_PATH | нет | `/workspace/runs/<имя>.engine` | Куда сохранить engine |
 | PRECISION | нет | fp16 | fp32 / fp16 / int8 |
 | WORKSPACE | нет | 4096 | Workspace в MB |
-| SHAPE | нет | 1,3,640,640 | Input shape для бенчмарка |
+| SHAPE | нет | 1,3,640,640 | Input shape для бенчмарка, динамического ONNX и калибровки INT8 |
+| CALIB_DIR | нет | /workspace/calib | Папка с калибровочными кадрами для INT8 |
 
 ## Что на выходе
 
@@ -160,7 +172,7 @@ CUDA out of memory при сборке engine
 Уменьши WORKSPACE (например, до 2048 MB). Большой workspace нужен для сложных моделей, но не всегда обязателен.
 
 INT8 calibration failed
-Нет calibration dataset или он нерепрезентативен. Решение: подготовь 100–500 изображений, покрывающих все классы и условия съёмки.
+Нет кадров в `calib/` или выборка нерепрезентативна. Решение: положи 100–500 изображений, покрывающих все классы и условия съёмки, либо задай `CALIB_DIR`.
 
 ImportError: pycuda
 Не установлен pycuda. В контейнере он уже есть. Если ошибка сохраняется — проверь, что базовый образ не подменён на другой.
