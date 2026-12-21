@@ -1,5 +1,5 @@
 # CV Pipeline: полная коллекция Docker-контейнеров для Computer Vision
-57 Docker-контейнеров для Computer Vision. В коллекцию попадает модель, только если и код, и веса, которые скачивает контейнер, разрешают коммерческую разработку без раскрытия своего кода: MIT или Apache 2.0. Два исключения названы в таблице лицензий: SDXL (CreativeML Open RAIL++-M, коммерция с запретом вредоносного контента) и TensorRT (бесплатная лицензия NVIDIA, только GPU NVIDIA). Большинство контейнеров обучает модель на своих данных и отдаёт ONNX. Florence-2, Qwen3-VL, MM-Grounding-DINO, OWLv2, SAM 2, EfficientSAM, RF-DETR-Seg, SigLIP 2, DINOv2, PaddleOCR-VL, Depth Anything 3 и ZoeDepth запускают готовые веса. MMRotate стартует с готовых весов OpenMMLab на повёрнутых рамках DOTA и дообучается на свои классы, если задан TRAIN_CONFIG. MM-Grounding-DINO дообучается так же.
+61 Docker-контейнеров для Computer Vision. В коллекцию попадает модель, только если и код, и веса, которые скачивает контейнер, разрешают коммерческую разработку без раскрытия своего кода: MIT или Apache 2.0. Два исключения названы в таблице лицензий: SDXL (CreativeML Open RAIL++-M, коммерция с запретом вредоносного контента) и TensorRT (бесплатная лицензия NVIDIA, только GPU NVIDIA). Большинство контейнеров обучает модель на своих данных и отдаёт ONNX. Florence-2, Qwen3-VL, MM-Grounding-DINO, OWLv2, SAM 2, EfficientSAM, RF-DETR-Seg, SigLIP 2, DINOv2, PaddleOCR-VL, Depth Anything 3 и ZoeDepth запускают готовые веса. MMRotate стартует с готовых весов OpenMMLab на повёрнутых рамках DOTA и дообучается на свои классы, если задан TRAIN_CONFIG. MM-Grounding-DINO дообучается так же.
 
 ## Содержание
 
@@ -45,7 +45,7 @@
 | Найти похожий кадр | `my_vlm/siglip2_docker`, `my_classification_anomaly_detection/dinov2_docker` | Apache 2.0 | Режим `MODE=search`. SigLIP 2 сравнивает ещё и с текстом. DINOv2 ищет по визуальному сходству без текстовых меток. |
 | Брак, когда дефекты почти не размечены | `my_classification_anomaly_detection/anomalib_docker`, `patchcore_docker` | Apache 2.0 | Обучение на нормальных кадрах. |
 | Картинки заданного класса для аугментации | `my_classification_anomaly_detection/biggan_docker`, `my_depth_estimation_image_restoration_face_recognition_KIELayout_video_understanding/flux_docker` | MIT / Apache 2.0 | BigGAN по номеру класса. FLUX.2 klein 4B по тексту, Apache 2.0. |
-| Объект от кадра к кадру | `my_tracking_pose_estimation_keypoint_detection/bytetrack_docker` | MIT | Трекинг по YOLOv9 ONNX или файлу детекций. |
+| Объект от кадра к кадру | `bytetrack_docker`, `sort_docker`, `deepsort_docker`, `ocsort_docker`, `botsort_docker` | MIT, SORT свой код | Один и тот же YOLOv9 ONNX или файл детекций, разные трекеры для сравнения. |
 | Поза человека в реальном времени | `my_tracking_pose_estimation_keypoint_detection/rtmpose_docker` | Apache 2.0 | Если нужна модульность OpenMMLab, бери `mmpose_docker`. |
 | Свои точки на детали | `my_tracking_pose_estimation_keypoint_detection/mmpose_keypoint_docker` | Apache 2.0 | Число точек задаётся. Detectron2 keypoint только для одного класса. |
 | Глубина по одному кадру | `.../da3_docker`, `.../depth_anything_docker` | Apache 2.0 | DA3 MONO-LARGE для геометрии кадра. V2 Large, если нужен уже привычный чекпоинт V2. MiDaS — запас при малой памяти. |
@@ -75,7 +75,7 @@ VLM. Florence-2 закрывает подпись, OCR и grounding служеб
 
 Классификация и брак. timm быстрее для прототипа, MMPretrain — если нужен стек OpenMMLab. DINOv2 даёт визуальный эмбеддинг без текстовых меток. Брак по нормальным кадрам: Anomalib как готовый контур, отдельный PatchCore если алгоритм нужно править.
 
-Трекинг и поза. ByteTrack сам берёт YOLOv9 ONNX или файл детекций. RTMPose быстрее для позы человека, MMPose шире по типам точек.
+Трекинг и поза. ByteTrack, SORT, DeepSORT, OC-SORT и BoT-SORT берут один и тот же YOLOv9 ONNX или файл детекций, чтобы их можно было сравнить. RTMPose быстрее для позы человека, MMPose шире по типам точек.
 
 
 ### Контейнеры, добавленные позже
@@ -257,11 +257,11 @@ docker run --rm --gpus all --shm-size=8g \
 | `my_segmentators` | Семантическая, instance и маска по подсказке | 10 | DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, Mask R-CNN, MONAI, SAM 2, EfficientSAM, RF-DETR-Seg |
 | `my_recognizers` | Распознавание текста (OCR) | 5 | LightOnOCR, PaddleOCR, PaddleOCR-VL, RapidOCR, MMOCR |
 | `my_classification_...` | Классификация, anomaly detection, GAN | 6 | timm, MMPretrain, DINOv2, Anomalib, PatchCore, BigGAN |
-| `my_tracking_pose_...` | Трекинг, pose, keypoints | 6 | ByteTrack, MMTracking, MMPose, RTMPose, (MMPose, Detectron2)-Keypoint |
+| `my_tracking_pose_...` | Трекинг, pose, keypoints | 10 | ByteTrack, SORT, DeepSORT, OC-SORT, BoT-SORT, MMTracking, MMPose, RTMPose, (MMPose, Detectron2)-Keypoint |
 | `my_depth_estimation...` | Depth, restoration, face, docs, видео, генерация | 14 | Depth Anything 3, Depth Anything V2, ZoeDepth, MiDaS, Real-ESRGAN, MMagic, UniFace, RetinaFace, LayoutParser, Table Transformer, MMAction2, VideoMAE, FLUX.2 klein 4B, SDXL |
 | `my_vlm` | Промпт по кадру и поиск похожего | 3 | Florence-2, Qwen3-VL, SigLIP 2 |
 | `my_optimization` | Оптимизация инференса | 1 | TensorRT 10.x |
-Итого: 57 контейнеров. Имя файла образа совпадает с аргументом `-f`, расширения нет: `docker build -f yolov9_docker`.
+Итого: 61 контейнеров. Имя файла образа совпадает с аргументом `-f`, расширения нет: `docker build -f yolov9_docker`.
 
 ## Структура репозитория
 ```text
@@ -313,6 +313,10 @@ docker run --rm --gpus all --shm-size=8g \
 │
 ├── my_tracking_pose_estimation_keypoint_detection/
 │   ├── bytetrack_docker
+│   ├── sort_docker
+│   ├── deepsort_docker
+│   ├── ocsort_docker
+│   ├── botsort_docker
 │   ├── mmtracking_docker
 │   ├── mmpose_docker
 │   ├── rtmpose_docker
@@ -463,6 +467,10 @@ docker run --rm --gpus all --shm-size=8g \
 **Что внутри**
 
 - ByteTrack (MIT) — MOT по YOLOv9 ONNX или файлу детекций.
+- SORT — простой baseline на Калмане и IoU, без GPL-кода исходного SORT.
+- DeepSORT (MIT) — трекинг с внешним видом объекта.
+- OC-SORT (MIT) — устойчивее к перекрытиям и нелинейному движению.
+- BoT-SORT (MIT) — компенсация движения камеры, без скачивания ReID-весов.
 - MMTracking (Apache 2.0) — модульный MOT/SOT/VID.
 - MMPose (Apache 2.0) — pose estimation (body/face/hand/animal).
 - RTMPose (Apache 2.0) — real-time multi-person pose.
@@ -472,6 +480,7 @@ docker run --rm --gpus all --shm-size=8g \
 **Когда выбирать**
 
 - Трекинг production → ByteTrack.
+- Сравнить трекеры на одном видео → SORT, DeepSORT, OC-SORT, BoT-SORT.
 - Трекинг OpenMMLab → MMTracking.
 - Pose модульность → MMPose.
 - Pose real-time → RTMPose.
@@ -589,7 +598,7 @@ ls ../runs/train/yolov9-mydata/weights/ # best.pt и best.onnx
 Подробности по каждой модели — в README соответствующей папки.
 
 ## Проверка репозитория
-Локальная проверка читает все 57 Dockerfile, разбирает встроенный Python и смотрит README:
+Локальная проверка читает все 61 Dockerfile, разбирает встроенный Python и смотрит README:
 
 ```bash
 python scripts/check_repo.py
@@ -612,7 +621,7 @@ export .onnx — экспорт для production.
 test .onnx — проверка, что экспорт не сломал качество.
 plots — графики: training curves, PR-curves (AUC-PR), confusion matrix, confidence profile.
 
-Инференс-контейнеры эту схему не проходят. Они сразу считают кадр или видео на готовых весах: Florence-2, Qwen3-VL, SigLIP 2, OWLv2, MM-Grounding-DINO в режиме поиска, SAM 2, EfficientSAM, RF-DETR-Seg, DINOv2, RapidOCR, PaddleOCR-VL, LightOnOCR, Depth Anything V2/3, ZoeDepth, MiDaS, UniFace, RetinaFace, LayoutParser, Table Transformer, VideoMAE, MMAction2, Real-ESRGAN, MMagic, ByteTrack, BigGAN, FLUX и SDXL. RTMPose по умолчанию тоже считает готовые ONNX; обучение включается через `MODE=train`.
+Инференс-контейнеры эту схему не проходят. Они сразу считают кадр или видео на готовых весах: Florence-2, Qwen3-VL, SigLIP 2, OWLv2, MM-Grounding-DINO в режиме поиска, SAM 2, EfficientSAM, RF-DETR-Seg, DINOv2, RapidOCR, PaddleOCR-VL, LightOnOCR, Depth Anything V2/3, ZoeDepth, MiDaS, UniFace, RetinaFace, LayoutParser, Table Transformer, VideoMAE, MMAction2, Real-ESRGAN, MMagic, ByteTrack, SORT, DeepSORT, OC-SORT, BoT-SORT, BigGAN, FLUX и SDXL. RTMPose по умолчанию тоже считает готовые ONNX; обучение включается через `MODE=train`.
 
 ### Единая структура логов
 ```text
@@ -647,14 +656,14 @@ docker run -it --rm --gpus all --shm-size=8g \
 
 Дальше в репозиторий добавляются только подходы, которые можно ставить в коммерческий продукт без раскрытия своего кода. Проверяются и код, и конкретный файл весов, который качает Dockerfile.
 
-Уже отклонены по этому правилу: Ultralytics YOLO и его OBB (AGPL-3.0), YOLO-World (GPL-3.0), веса InsightFace и SuperPoint (non-commercial), DUSt3R и исходный 3D Gaussian Splatting (non-commercial), FLUX.1-dev и FLUX.2 9B (non-commercial), файл весов IDEA-Research `groundingdino_swint_ogc.pth` (код Apache 2.0, на веса автор не дал подтверждения), DINOv3, SAM 3, веса MoGe `microsoft/moge-2-vitl` (CC BY-NC-SA 4.0) и Metric3D v2 (условия весов не MIT и не Apache 2.0). Открытый аналог Grounding DINO — MM-Grounding-DINO и OWLv2. Метрическая глубина с разрешёнными весами — ZoeDepth, DA3METRIC-LARGE и metric-чекпоинты Depth Anything V2.
+Уже отклонены по этому правилу: Ultralytics YOLO и его OBB (AGPL-3.0), YOLO-World (GPL-3.0), исходные SORT `abewley/sort` и DeepSORT `nwojke/deep_sort` (GPL-3.0), веса InsightFace и SuperPoint (non-commercial), DUSt3R и исходный 3D Gaussian Splatting (non-commercial), FLUX.1-dev и FLUX.2 9B (non-commercial), файл весов IDEA-Research `groundingdino_swint_ogc.pth` (код Apache 2.0, на веса автор не дал подтверждения), DINOv3, SAM 3, веса MoGe `microsoft/moge-2-vitl` (CC BY-NC-SA 4.0) и Metric3D v2 (условия весов не MIT и не Apache 2.0). Открытый аналог Grounding DINO — MM-Grounding-DINO и OWLv2. Метрическая глубина с разрешёнными весами — ZoeDepth, DA3METRIC-LARGE и metric-чекпоинты Depth Anything V2.
 
 ## Лицензии
-Все 57 контейнеров — commercial-clean. Можно использовать в закрытых коммерческих продуктах без раскрытия кода.
+Все 61 контейнеров — commercial-clean. Можно использовать в закрытых коммерческих продуктах без раскрытия кода.
 
 | Тип лицензии | Модели |
 | --- | --- |
-| **MIT** | YOLOv9, ByteTrack, MiDaS, ZoeDepth, UniFace, RetinaFace, Table Transformer, BigGAN, Florence-2 |
+| **MIT** | YOLOv9, ByteTrack, DeepSORT, OC-SORT, BoT-SORT, MiDaS, ZoeDepth, UniFace, RetinaFace, Table Transformer, BigGAN, Florence-2 |
 | **Apache 2.0** | RF-DETR, D-FINE, MMDetection, MMDetection3D, Detectron2 (все), Double Head, DeepLabV3+, U-Net, SegFormer, PIDNet, Mask2Former, MONAI, LightOnOCR, PaddleOCR, RapidOCR, MMOCR, timm, MMPretrain, DINOv2, Anomalib, PatchCore, MMTracking, MMPose, RTMPose, Depth Anything V2, Real-ESRGAN, MMagic, LayoutParser, MMAction2, VideoMAE, FLUX.2 [klein] 4B, MM-Grounding-DINO, OWLv2, MMRotate, SAM 2, EfficientSAM, SigLIP 2, Qwen3-VL, PaddleOCR-VL, RF-DETR-Seg, Depth Anything 3 |
 | **CreativeML Open RAIL++-M** | Stable Diffusion XL (коммерчески разрешена с ограничениями) |
 | **NVIDIA SLA** | TensorRT (бесплатно, только для NVIDIA GPU) |

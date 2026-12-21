@@ -21,8 +21,8 @@ def fail(message: str) -> None:
 
 def dockerfiles() -> list[Path]:
     files = sorted(path for path in ROOT.glob("*/*_docker") if path.is_file())
-    if len(files) != 57:
-        fail(f"expected 57 Dockerfiles, found {len(files)}")
+    if len(files) != 61:
+        fail(f"expected 61 Dockerfiles, found {len(files)}")
     return files
 
 

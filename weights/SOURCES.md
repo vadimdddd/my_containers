@@ -35,7 +35,7 @@ hf download Qwen/Qwen3-VL-2B-Instruct --local-dir weights/hf/Qwen/Qwen3-VL-2B-In
 | `retinaface/` | 3 | [`retinaface/SOURCES.txt`](retinaface/SOURCES.txt) |
 | `rfdetr/` | 11 | [`rfdetr/SOURCES.txt`](rfdetr/SOURCES.txt) |
 | `rtmpose/` | 3 | [`rtmpose/SOURCES.txt`](rtmpose/SOURCES.txt) |
-| `torchvision/` | 3 | [`torchvision/SOURCES.txt`](torchvision/SOURCES.txt) |
+| `torchvision/` | 4 | [`torchvision/SOURCES.txt`](torchvision/SOURCES.txt) |
 | `uniface/` | 2 | [`uniface/SOURCES.txt`](uniface/SOURCES.txt) |
 | `yolov9/` | 4 | [`yolov9/SOURCES.txt`](yolov9/SOURCES.txt) |
 

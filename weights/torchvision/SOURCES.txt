@@ -5,3 +5,4 @@
 torchvision/resnet18-f37072fd.pth	https://download.pytorch.org/models/resnet18-f37072fd.pth
 torchvision/wide_resnet50_2-95faca4d.pth	https://download.pytorch.org/models/wide_resnet50_2-95faca4d.pth
 torchvision/resnet50-11ad3fa6.pth	https://download.pytorch.org/models/resnet50-11ad3fa6.pth
+torchvision/mobilenet_v2-7ebf99e0.pth	https://download.pytorch.org/models/mobilenet_v2-7ebf99e0.pth

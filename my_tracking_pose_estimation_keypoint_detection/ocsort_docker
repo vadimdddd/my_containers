@@ -1,0 +1,341 @@
+# =============================================================================
+# ocsort_docker
+# OC-SORT (MIT), noahcao/OC_SORT at 8462e7e729a93ccd3bd995c0a79a890336cb3a0b.
+# =============================================================================
+
+FROM pytorch/pytorch:2.6.0-cuda12.6-cudnn9-devel
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git wget libgl1 libglib2.0-0 libsm6 libxext6 libxrender-dev \
+    gcc g++ ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN pip install --no-cache-dir \
+    torch==2.6.0 torchvision==0.21.0 \
+    --index-url https://download.pytorch.org/whl/cu126
+
+RUN git clone https://github.com/noahcao/OC_SORT.git . \
+    && git fetch --depth 1 origin 8462e7e729a93ccd3bd995c0a79a890336cb3a0b \
+    && git checkout --detach FETCH_HEAD \
+    && pip install --no-cache-dir filterpy lap
+
+RUN pip install --no-cache-dir \
+    onnxruntime \
+    opencv-python-headless \
+    matplotlib seaborn pandas scipy \
+    tqdm
+
+RUN mkdir -p /workspace/videos /workspace/runs /workspace/logs /workspace/logs/plots
+
+COPY <<'PYTHON' /workspace/track.py
+"""OC-SORT Inference"""
+import argparse
+import csv
+import glob
+import json
+import os
+import sys
+
+import cv2
+import numpy as np
+
+if not hasattr(np, "float"):
+    np.float = float
+
+VIDEO_EXTS = (".mp4", ".avi", ".mov", ".mkv", ".webm")
+
+def first_video(explicit):
+    if explicit and os.path.isfile(explicit):
+        return explicit
+    default = "/workspace/videos/input.mp4"
+    if os.path.isfile(default):
+        return default
+    found = []
+    for ext in VIDEO_EXTS:
+        found.extend(glob.glob("/workspace/videos/*" + ext))
+        found.extend(glob.glob("/workspace/videos/**/*" + ext, recursive=True))
+    found = sorted(set(found))
+    return found[0] if found else ""
+
+
+def first_onnx(explicit):
+    if explicit and os.path.isfile(explicit):
+        return explicit
+    found = []
+    for pattern in (
+        "/workspace/weights/yolov9/*.onnx",
+        "/workspace/weights/*.onnx",
+        "/workspace/runs/**/*.onnx",
+    ):
+        found.extend(glob.glob(pattern, recursive=True))
+    found = [path for path in found if os.path.isfile(path)]
+    if not found:
+        return ""
+    found.sort(key=lambda path: os.path.getmtime(path), reverse=True)
+    return found[0]
+
+
+def first_detections(explicit):
+    if explicit:
+        return explicit
+    for candidate in (
+        "/workspace/runs/detections.json",
+        "/workspace/runs/detections.csv",
+        "/workspace/detections",
+        "/workspace/labels",
+        "/workspace/runs/labels",
+    ):
+        if os.path.exists(candidate):
+            return candidate
+    return ""
+
+
+def frame_index_from_name(path, fallback):
+    stem = os.path.splitext(os.path.basename(path))[0]
+    digits = "".join(ch for ch in stem if ch.isdigit())
+    if digits:
+        return int(digits)
+    return fallback
+
+
+def load_yolo_dir(path):
+    by_frame = {}
+    files = sorted(glob.glob(os.path.join(path, "*.txt")))
+    for fallback, txt in enumerate(files):
+        rows = []
+        with open(txt, encoding="utf-8") as handle:
+            for line in handle:
+                parts = line.split()
+                if len(parts) < 5:
+                    continue
+                class_id = int(float(parts[0]))
+                xc, yc, w, h = [float(v) for v in parts[1:5]]
+                score = float(parts[5]) if len(parts) > 5 else 1.0
+                rows.append([xc, yc, w, h, score, class_id, "yolo"])
+        by_frame[frame_index_from_name(txt, fallback)] = rows
+    return by_frame
+
+
+def load_detections(path):
+    if os.path.isdir(path):
+        return load_yolo_dir(path)
+    if path.endswith(".txt"):
+        return load_yolo_dir(os.path.dirname(path) or ".")
+
+    by_frame = {}
+    if path.endswith(".json"):
+        payload = json.loads(open(path, encoding="utf-8").read())
+        frames = payload["frames"] if isinstance(payload, dict) else payload
+        for item in frames:
+            frame_idx = int(item.get("frame", item.get("frame_id", 0)))
+            rows = []
+            for det in item.get("detections", item.get("boxes", [])):
+                if isinstance(det, dict):
+                    box = det.get("bbox") or det.get("box")
+                    if box and len(box) == 4 and box[2] <= box[0]:
+                        x, y, w, h = box
+                        box = [x, y, x + w, y + h]
+                    score = float(det.get("score", det.get("conf", 1.0)))
+                    class_id = int(det.get("class_id", det.get("category_id", 0)))
+                    rows.append([float(box[0]), float(box[1]), float(box[2]), float(box[3]), score, class_id])
+                else:
+                    rows.append([float(v) for v in det[:6]])
+            by_frame[frame_idx] = rows
+        return by_frame
+
+    with open(path, newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        for row in reader:
+            frame_idx = int(float(row.get("frame", row.get("frame_id", 0))))
+            by_frame.setdefault(frame_idx, []).append([
+                float(row["x1"]), float(row["y1"]), float(row["x2"]), float(row["y2"]),
+                float(row.get("score", row.get("conf", 1.0))),
+                int(float(row.get("class_id", 0))),
+            ])
+    return by_frame
+
+
+def boxes_for_frame(rows, width, height):
+    converted = []
+    for row in rows:
+        if len(row) >= 7 and row[6] == "yolo":
+            xc, yc, w, h, score, class_id = row[:6]
+            if max(abs(xc), abs(yc), abs(w), abs(h)) <= 1.5:
+                xc, yc, w, h = xc * width, yc * height, w * width, h * height
+            converted.append([xc - w / 2.0, yc - h / 2.0, xc + w / 2.0, yc + h / 2.0, score, class_id])
+        else:
+            converted.append(row[:6])
+    return converted
+
+
+class Yolov9Onnx:
+    def __init__(self, onnx_path, conf):
+        import onnxruntime as ort
+        self.session = ort.InferenceSession(onnx_path, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+        self.input_name = self.session.get_inputs()[0].name
+        self.conf = conf
+
+    def detect(self, frame):
+        height, width = frame.shape[:2]
+        image = cv2.resize(frame, (640, 640))
+        image = image[:, :, ::-1].transpose(2, 0, 1).astype(np.float32) / 255.0
+        outputs = self.session.run(None, {self.input_name: np.expand_dims(image, axis=0)})
+        if len(outputs) >= 9 and outputs[0].ndim == 4:
+            boxes, class_ids, confidences = self._decode_mtl(outputs)
+        else:
+            preds = outputs[0][0].T
+            boxes, scores = preds[:, :4], preds[:, 4:]
+            class_ids = np.argmax(scores, axis=1)
+            confidences = np.max(scores, axis=1)
+            boxes = np.stack([
+                boxes[:, 0] - boxes[:, 2] / 2.0,
+                boxes[:, 1] - boxes[:, 3] / 2.0,
+                boxes[:, 2],
+                boxes[:, 3],
+            ], axis=1)
+        mask = confidences > self.conf
+        boxes, class_ids, confidences = boxes[mask], class_ids[mask], confidences[mask]
+        if len(boxes) == 0:
+            return []
+        indices = cv2.dnn.NMSBoxes(boxes.tolist(), confidences.tolist(), self.conf, 0.45)
+        if len(indices) == 0:
+            return []
+        scale_x, scale_y = width / 640.0, height / 640.0
+        rows = []
+        for index in np.array(indices).flatten():
+            x, y, w, h = boxes[index]
+            rows.append([
+                float(x * scale_x),
+                float(y * scale_y),
+                float((x + w) * scale_x),
+                float((y + h) * scale_y),
+                float(confidences[index]),
+                int(class_ids[index]),
+            ])
+        return rows
+
+    def _decode_mtl(self, outputs):
+        strides = (8, 16, 32)
+        anchors = []
+        scalers = []
+        for stride in strides:
+            shift = stride // 2
+            ys = np.arange(0, 640, stride) + shift
+            xs = np.arange(0, 640, stride) + shift
+            grid_y, grid_x = np.meshgrid(ys, xs, indexing="ij")
+            anchors.append(np.stack([grid_x.flatten(), grid_y.flatten()], axis=-1))
+            scalers.append(np.full((grid_x.size,), stride, dtype=np.float32))
+        anchors = np.concatenate(anchors, axis=0)
+        scalers = np.concatenate(scalers, axis=0)
+        cls_parts, box_parts = [], []
+        for head in range(3):
+            cls_map, _, box_map = outputs[head * 3: head * 3 + 3]
+            cls_parts.append(cls_map[0].reshape(cls_map.shape[1], -1).T)
+            box_parts.append(box_map[0].reshape(box_map.shape[1], -1).T)
+        cls_prob = 1.0 / (1.0 + np.exp(-np.concatenate(cls_parts, axis=0)))
+        boxes_ltrb = np.concatenate(box_parts, axis=0) * scalers[:, None]
+        lt, rb = boxes_ltrb[:, :2], boxes_ltrb[:, 2:]
+        xyxy = np.concatenate([anchors - lt, anchors + rb], axis=1)
+        class_ids = np.argmax(cls_prob, axis=1)
+        confidences = np.max(cls_prob, axis=1)
+        boxes = np.stack([
+            xyxy[:, 0],
+            xyxy[:, 1],
+            xyxy[:, 2] - xyxy[:, 0],
+            xyxy[:, 3] - xyxy[:, 1],
+        ], axis=1)
+        return boxes, class_ids, confidences
+
+sys.path.insert(0, "/workspace")
+from trackers.ocsort_tracker.ocsort import OCSort
+
+
+def make_tracker(fps):
+    return OCSort(det_thresh=0.3, max_age=30, min_hits=3, iou_threshold=0.3, use_byte=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--video", default=os.environ.get("VIDEO", ""))
+    parser.add_argument("--output", default=os.environ.get("OUTPUT", "/workspace/runs/tracked.mp4"))
+    parser.add_argument("--csv", default=os.environ.get("CSV", "/workspace/runs/tracks.csv"))
+    parser.add_argument("--detections", default=os.environ.get("DETECTIONS", ""))
+    parser.add_argument("--onnx", default=os.environ.get("ONNX_PATH", ""))
+    parser.add_argument("--conf", type=float, default=float(os.environ.get("CONF", "0.3")))
+    parser.add_argument("--log", default="/workspace/logs/track.log")
+    args = parser.parse_args()
+
+    args.video = first_video(args.video)
+    args.detections = first_detections(args.detections)
+    if not args.detections:
+        args.onnx = first_onnx(args.onnx)
+    if not args.video:
+        raise SystemExit("Put a video in /workspace/videos or set VIDEO")
+    if not args.detections and not args.onnx:
+        raise SystemExit("No detections found. Export YOLOv9 with MODE=export, set ONNX_PATH, or set DETECTIONS")
+
+    detections = load_detections(args.detections) if args.detections else None
+    detector = Yolov9Onnx(args.onnx, args.conf) if args.onnx else None
+
+    os.makedirs(os.path.dirname(args.log) or ".", exist_ok=True)
+    with open(args.log, "a", encoding="utf-8") as handle:
+        handle.write("=== OC-SORT Inference ===\n")
+        handle.write("Video: %s\nDetections: %s\nONNX: %s\n" % (args.video, args.detections, args.onnx))
+
+    cap = cv2.VideoCapture(args.video)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    tracker = make_tracker(fps)
+    os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
+    os.makedirs(os.path.dirname(args.csv) or ".", exist_ok=True)
+    writer = cv2.VideoWriter(args.output, cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
+    csv_file = open(args.csv, "w", newline="", encoding="utf-8")
+    csv_writer = csv.writer(csv_file)
+    csv_writer.writerow(["frame", "track_id", "x1", "y1", "x2", "y2", "class_id", "score"])
+
+    frame_idx = 0
+    total_tracks = set()
+    while cap.isOpened():
+        ok, frame = cap.read()
+        if not ok:
+            break
+        if detections is not None:
+            rows = boxes_for_frame(detections.get(frame_idx, []), width, height)
+        else:
+            rows = detector.detect(frame)
+        rows = [row for row in rows if row[4] >= args.conf]
+
+        dets = np.array([row[:5] for row in rows], dtype=np.float32) if rows else np.empty((0, 5), dtype=np.float32)
+        online = tracker.update(dets, [height, width], [height, width])
+        for item in online:
+            x1, y1, x2, y2, track_id = item[:5]
+            total_tracks.add(int(track_id))
+            cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), (0, 255, 0), 2)
+            cv2.putText(frame, "ID %s" % int(track_id), (int(x1), int(y1) - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+            csv_writer.writerow([frame_idx, int(track_id), int(x1), int(y1), int(x2), int(y2), 0, 1.0])
+
+        writer.write(frame)
+        frame_idx += 1
+        if frame_idx % 100 == 0:
+            print("Processed %s frames, active tracks: %s" % (frame_idx, len(total_tracks)))
+
+    cap.release()
+    writer.release()
+    csv_file.close()
+    with open(args.log, "a", encoding="utf-8") as handle:
+        handle.write("Total frames: %s\n" % frame_idx)
+        handle.write("Total unique tracks: %s\n" % len(total_tracks))
+        handle.write("Output video: %s\n" % args.output)
+        handle.write("Output CSV: %s\n" % args.csv)
+    print("Tracking complete. Unique tracks: %s" % len(total_tracks))
+
+
+if __name__ == "__main__":
+    main()
+
+PYTHON
+
+ENTRYPOINT ["python", "/workspace/track.py"]
