@@ -1074,7 +1074,7 @@ log "MMDetection Modular Pipeline START"
 log "=========================================="
 
 RUN_NAME=${RUN_NAME:-mmdet_run}
-TRAINED_WEIGHTS=${TRAINED_WEIGHTS:-/workspace/work_dirs/${RUN_NAME}/best_mAP_epoch_*.pth}
+TRAINED_WEIGHTS=${TRAINED_WEIGHTS:-}
 ONNX_PATH=${ONNX_PATH:-/workspace/runs/onnx/model.onnx}
 TEST_ANNOTATIONS=${TEST_ANNOTATIONS:-/workspace/mmdetection/data/VOC2007/annotations/test.json}
 TEST_IMAGES=${TEST_IMAGES:-/workspace/mmdetection/data/VOC2007/test}
@@ -1089,7 +1089,11 @@ if [ -n "${CONFIG}" ]; then
     export GENERATED_CONFIG="${CONFIG}"
 else
     log "  CONFIG not set, generating from BACKBONE + NECK + HEAD..."
-    GENERATED=$(python /workspace/generate_config.py)
+    GENERATED=$(python /workspace/generate_config.py | sed -n 's/^\[OK\] Generated config: //p' | tail -n 1)
+    if [ -z "${GENERATED}" ]; then
+        log "ERROR: generate_config.py did not print a config path"
+        exit 1
+    fi
     export GENERATED_CONFIG="${GENERATED}"
     log "  Generated: ${GENERATED_CONFIG}"
 fi
@@ -1129,6 +1133,15 @@ log ""
 # -----------------------------------------------------------------------------
 CURRENT_STEP="3/6 TEST PTH"
 log "STEP 3/6: Testing .pth"
+if [ -z "${TRAINED_WEIGHTS}" ] || [ ! -f "${TRAINED_WEIGHTS}" ]; then
+    TRAINED_WEIGHTS=$(ls -1t /workspace/work_dirs/${RUN_NAME}/*.pth 2>/dev/null | head -n 1)
+fi
+if [ -z "${TRAINED_WEIGHTS}" ] || [ ! -f "${TRAINED_WEIGHTS}" ]; then
+    log "ERROR: no .pth in /workspace/work_dirs/${RUN_NAME}"
+    exit 1
+fi
+export TRAINED_WEIGHTS
+log "  weights: ${TRAINED_WEIGHTS}"
 START=$(date +%s)
 bash /workspace/02_test_pth.sh
 END=$(date +%s)

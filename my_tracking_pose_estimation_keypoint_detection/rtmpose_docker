@@ -202,12 +202,18 @@ def main():
         found = sorted(found)
         if found:
             args.video = found[0]
+    if not os.path.isfile(args.video):
+        raise SystemExit("No video in /workspace/videos. Put input.mp4 there or set VIDEO.")
+
+    os.makedirs(os.path.dirname(args.log), exist_ok=True)
+    os.makedirs(os.path.dirname(args.output), exist_ok=True)
 
     with open(args.log, "a") as f:
         f.write(f"=== RTMPose Inference ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
         f.write(f"Mode: {args.mode}\n")
 
-    body = Body(mode=args.mode, backend="onnxruntime", device="cuda")
+    device = "cuda" if __import__("torch").cuda.is_available() else "cpu"
+    body = Body(mode=args.mode, backend="onnxruntime", device=device)
 
     cap = cv2.VideoCapture(args.video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
@@ -241,6 +247,8 @@ def main():
 
     with open(args.log, "a") as f:
         f.write(f"Total frames: {frame_idx}\n")
+        if frame_idx == 0:
+            raise SystemExit("Video opened, but no frames were read: %s" % args.video)
         f.write(f"Avg latency: {total_latency/frame_idx:.2f} ms\n")
 
 if __name__ == "__main__":

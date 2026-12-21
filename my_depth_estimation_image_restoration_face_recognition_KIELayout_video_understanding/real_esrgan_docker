@@ -51,6 +51,17 @@ RUN rm -rf /workspace/mmagic && ln -s /workspace /workspace/mmagic
 COPY <<'SHELL' /workspace/inference.sh
 #!/bin/bash
 set -e
+ensure_checkpoint() {
+  local path="$1"
+  local url="$2"
+  if [ -f "${path}" ]; then
+    return 0
+  fi
+  mkdir -p "$(dirname "${path}")"
+  echo "Checkpoint missing, downloading ${url}"
+  wget -q -O "${path}" "${url}"
+}
+
 LOG_FILE=${LOG_FILE:-/workspace/logs/inference.log}
 {
 echo "=== Real-ESRGAN Inference ==="
@@ -61,12 +72,15 @@ echo "---"
 
 CONFIG=${CONFIG:-configs/real_esrgan/realesrgan_c64b23g32_4xb12-lr1e-4-400k_df2k-ost.py}
 CHECKPOINT=${CHECKPOINT:-/workspace/weights/real_esrgan/realesrgan_c64b23g32_12x4_lr1e-4_400k_df2k_ost_20211010-34798885.pth}
+ensure_checkpoint "${CHECKPOINT}" "https://download.openmmlab.com/mmediting/restorers/real_esrgan/realesrgan_c64b23g32_12x4_lr1e-4_400k_df2k_ost_20211010-34798885.pth"
 INPUT_DIR=${INPUT_DIR:-/workspace/images}
 OUTPUT_DIR=${OUTPUT_DIR:-/workspace/runs}
 mkdir -p "${OUTPUT_DIR}"
 cd /workspace
 shopt -s nullglob
+found=0
 for img in "${INPUT_DIR}"/*.jpg "${INPUT_DIR}"/*.jpeg "${INPUT_DIR}"/*.png; do
+  found=1
   base=$(basename "${img}")
   python demo/mmagic_inference_demo.py \
     --model-config "${CONFIG}" \
@@ -74,6 +88,10 @@ for img in "${INPUT_DIR}"/*.jpg "${INPUT_DIR}"/*.jpeg "${INPUT_DIR}"/*.png; do
     --img "${img}" \
     --result-out-dir "${OUTPUT_DIR}/${base%.*}.png"
 done
+if [ "${found}" -eq 0 ]; then
+  echo "No images in ${INPUT_DIR}"
+  exit 1
+fi
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/inference.sh

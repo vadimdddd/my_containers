@@ -117,7 +117,7 @@ echo "---"
 
 anomalib train \
     --model ${ANOMALIB_MODEL:-Patchcore} \
-    --data anomalib.data.MVTecAD \
+    --data MVTecAD \
     --data.root ${ANOMALIB_DATA_DIR:-/workspace/anomalib_data}/mvtec \
     --data.category ${CATEGORY:-default} \
     --data.train_batch_size 32 \
@@ -139,10 +139,10 @@ LOG_FILE=${LOG_FILE:-/workspace/logs/02_test.log}
 echo "=== Anomalib Test ==="
 anomalib test \
     --model ${ANOMALIB_MODEL:-Patchcore} \
-    --data anomalib.data.MVTecAD \
+    --data MVTecAD \
     --data.root ${ANOMALIB_DATA_DIR:-/workspace/anomalib_data}/mvtec \
     --data.category ${CATEGORY:-default} \
-    --ckpt_path ${CHECKPOINT}
+    --ckpt_path ${CHECKPOINT:-best}
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/02_test.sh

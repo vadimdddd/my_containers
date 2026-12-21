@@ -82,7 +82,7 @@ Docker:
 
 ```bash
 docker build -f retinaface_docker -t retinaface .
-docker run ... -v /path/to/images:/workspace/images retinaface
+docker run ... -v /path/to/images:/workspace/images -v /path/to/weights:/workspace/weights retinaface
 ```
 Когда выбирать: если нужна только детекция лиц (без распознавания).
 
@@ -165,7 +165,7 @@ Docker:
 
 ```bash
 docker build -f real_esrgan_docker -t real-esrgan .
-docker run ... -v /path/to/images:/workspace/images -e INPUT_DIR=/workspace/images -e OUTPUT_DIR=/workspace/runs real-esrgan
+docker run ... -v /path/to/images:/workspace/images -v /path/to/weights:/workspace/weights -e INPUT_DIR=/workspace/images -e OUTPUT_DIR=/workspace/runs real-esrgan
 ```
 
 ## MMagic
@@ -177,7 +177,7 @@ Docker:
 
 ```bash
 docker build -f mmagic_docker -t mmagic .
-docker run ... -v /path/to/images:/workspace/images mmagic
+docker run ... -v /path/to/images:/workspace/images -v /path/to/weights:/workspace/weights mmagic
 ```
 
 ## LayoutParser
@@ -215,7 +215,7 @@ Docker:
 
 ```bash
 docker build -f mmaction2_docker -t mmaction2 .
-docker run ... -v /path/to/videos:/workspace/videos mmaction2
+docker run ... -v /path/to/videos:/workspace/videos -v /path/to/weights:/workspace/weights mmaction2
 ```
 
 ## VideoMAE
@@ -227,7 +227,7 @@ Docker:
 
 ```bash
 docker build -f videomae_docker -t videomae .
-docker run ... -v /path/to/videos:/workspace/videos videomae
+docker run ... -v /path/to/videos:/workspace/videos -v /path/to/weights:/workspace/weights videomae
 ```
 
 ## FLUX.2 [klein] 4B

@@ -38,72 +38,91 @@ RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs
 #   LabelMe JSON > формат PaddleOCR (det + rec)
 # =============================================================================
 COPY <<'PYTHON' /workspace/00_convert.py
-"""
-LabelMe JSON > формат PaddleOCR.
+"""LabelMe JSON to PaddleOCR detection lists and recognition crops."""
+import glob
+import json
+import os
 
-Для детекции: images + txt-файлы с координатами.
-Для распознавания: crop-изображения + текстовые метки.
-"""
-import os, sys, glob, json, shutil
 import cv2
 import numpy as np
 
 DATASETS_DIR = os.environ.get("DATASETS_DIR", "/workspace/datasets")
 OUT_DIR = os.environ.get("PADDLE_DATA_DIR", "/workspace/paddle_data")
-OBJ_NAMES_FILE = os.environ.get("OBJ_NAMES_FILE", "obj.names")
+
+
+def read_image(path):
+    image = cv2.imread(path)
+    if image is None:
+        raw = np.fromfile(path, dtype=np.uint8)
+        image = cv2.imdecode(raw, cv2.IMREAD_COLOR)
+    return image
+
 
 def main():
     det_dir = os.path.join(OUT_DIR, "det")
     rec_dir = os.path.join(OUT_DIR, "rec")
     os.makedirs(os.path.join(det_dir, "images"), exist_ok=True)
-    os.makedirs(os.path.join(det_dir, "annotations"), exist_ok=True)
     os.makedirs(os.path.join(rec_dir, "images"), exist_ok=True)
 
-    # Находим все JSON
     json_files = []
     for dp, dn, fn in os.walk(DATASETS_DIR):
-        if any(f.endswith('.json') for f in fn):
-            json_files.extend(sorted(glob.glob(os.path.join(dp, '*.json'))))
+        json_files.extend(sorted(glob.glob(os.path.join(dp, "*.json"))))
 
-    with open("/workspace/logs/00_convert.log", "a") as log:
-        log.write(f"Found {len(json_files)} JSON files\n")
-
-    # Детекция: images + txt с bbox
+    det_lines = []
+    rec_lines = []
+    crop_id = 0
     for fname in json_files:
         base = os.path.splitext(os.path.basename(fname))[0]
-        src_dir = os.path.dirname(fname)
-        jpeg_in = os.path.join(src_dir, base + '.jpg')
-        jpeg_out = os.path.join(det_dir, "images", base + '.jpg')
-        if os.path.exists(jpeg_in):
-            shutil.copy2(jpeg_in, jpeg_out)
-
-        img = cv2.imread(jpeg_out)
-        if img is None:
+        jpeg_in = os.path.join(os.path.dirname(fname), base + ".jpg")
+        image = read_image(jpeg_in) if os.path.exists(jpeg_in) else None
+        if image is None:
             continue
-        h, w = img.shape[:2]
+        height, width = image.shape[:2]
+        rel = "images/%s.jpg" % base
+        cv2.imwrite(os.path.join(det_dir, rel), image)
+        with open(fname, encoding="utf-8") as handle:
+            data = json.load(handle)
+        boxes = []
+        for shape in data.get("shapes", []):
+            text = str(shape.get("label", "")).strip().replace("\t", " ").replace("\n", " ")
+            pts = np.array(shape.get("points") or [], dtype=np.float32)
+            if len(pts) == 0:
+                continue
+            x1 = max(0, int(np.min(pts[:, 0])))
+            y1 = max(0, int(np.min(pts[:, 1])))
+            x2 = min(width - 1, int(np.max(pts[:, 0])))
+            y2 = min(height - 1, int(np.max(pts[:, 1])))
+            if x2 <= x1 or y2 <= y1:
+                continue
+            boxes.append({
+                "transcription": text or "text",
+                "points": [[x1, y1], [x2, y1], [x2, y2], [x1, y2]],
+            })
+            if text:
+                crop_name = "images/crop_%06d.jpg" % crop_id
+                cv2.imwrite(os.path.join(rec_dir, crop_name), image[y1:y2 + 1, x1:x2 + 1])
+                rec_lines.append("%s\t%s" % (crop_name, text))
+                crop_id += 1
+        if boxes:
+            det_lines.append("%s\t%s" % (rel, json.dumps(boxes, ensure_ascii=False)))
 
-        with open(fname, encoding='utf-8') as f:
-            data = json.load(f)
+    if not det_lines:
+        raise SystemExit("No labeled images found in %s" % DATASETS_DIR)
+    det_split = max(1, int(len(det_lines) * 0.8))
+    rec_split = max(1, int(len(rec_lines) * 0.8)) if rec_lines else 0
+    pairs = (
+        (os.path.join(det_dir, "train_list.txt"), det_lines[:det_split]),
+        (os.path.join(det_dir, "val_list.txt"), det_lines[det_split:] or det_lines[:1]),
+        (os.path.join(rec_dir, "train_list.txt"), rec_lines[:rec_split] or rec_lines[:1]),
+        (os.path.join(rec_dir, "val_list.txt"), rec_lines[rec_split:] or rec_lines[:1]),
+    )
+    for path, rows in pairs:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(rows) + ("\n" if rows else ""))
+    print("[OK] det labels: %s, rec crops: %s" % (len(det_lines), len(rec_lines)))
 
-        txt_lines = []
-        for shape in data.get('shapes', []):
-            pts = np.array(shape['points']).astype(int)
-            x_min, y_min = np.min(pts, axis=0)
-            x_max, y_max = np.max(pts, axis=0)
-            x_min = max(0, min(x_min, w))
-            x_max = max(0, min(x_max, w))
-            y_min = max(0, min(y_min, h))
-            y_max = max(0, min(y_max, h))
-            # Формат PaddleOCR det: x1,y1,x2,y2,x3,y3,x4,y4,text
-            txt_lines.append(f"{x_min},{y_min},{x_max},{y_min},{x_max},{y_max},{x_min},{y_max},{shape['label']}")
 
-        with open(os.path.join(det_dir, "annotations", base + '.txt'), 'w') as f:
-            f.write("\n".join(txt_lines))
-
-    print(f"[OK] Detection data: {det_dir}")
-    print(f"Для распознавания: используйте crop-изображения из annotations")
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
 PYTHON
 
@@ -133,10 +152,18 @@ if [ "${TASK:-det}" = "det" ]; then
     if [ -n "$PRETRAIN" ]; then
         echo "pretrained_model: $PRETRAIN"
         python tools/train.py -c configs/det/${CONFIG:-det_r50_vd_db.yml} \
-            -o Global.save_model_dir=/workspace/runs/paddle_det Global.pretrained_model=${PRETRAIN}
+            -o Global.save_model_dir=/workspace/runs/paddle_det Global.pretrained_model=${PRETRAIN} \
+            Train.dataset.data_dir=/workspace/paddle_data/det \
+            Train.dataset.label_file_list=[/workspace/paddle_data/det/train_list.txt] \
+            Eval.dataset.data_dir=/workspace/paddle_data/det \
+            Eval.dataset.label_file_list=[/workspace/paddle_data/det/val_list.txt]
     else
         python tools/train.py -c configs/det/${CONFIG:-det_r50_vd_db.yml} \
-            -o Global.save_model_dir=/workspace/runs/paddle_det
+            -o Global.save_model_dir=/workspace/runs/paddle_det \
+            Train.dataset.data_dir=/workspace/paddle_data/det \
+            Train.dataset.label_file_list=[/workspace/paddle_data/det/train_list.txt] \
+            Eval.dataset.data_dir=/workspace/paddle_data/det \
+            Eval.dataset.label_file_list=[/workspace/paddle_data/det/val_list.txt]
     fi
 else
     PRETRAIN="${LOAD_FROM:-}"
@@ -150,10 +177,18 @@ else
     if [ -n "$PRETRAIN" ]; then
         echo "pretrained_model: $PRETRAIN"
         python tools/train.py -c configs/rec/${CONFIG:-ch_ppocr_v2.0/rec_chinese_common_train_v2.0.yml} \
-            -o Global.save_model_dir=/workspace/runs/paddle_rec Global.pretrained_model=${PRETRAIN}
+            -o Global.save_model_dir=/workspace/runs/paddle_rec Global.pretrained_model=${PRETRAIN} \
+            Train.dataset.data_dir=/workspace/paddle_data/rec \
+            Train.dataset.label_file_list=[/workspace/paddle_data/rec/train_list.txt] \
+            Eval.dataset.data_dir=/workspace/paddle_data/rec \
+            Eval.dataset.label_file_list=[/workspace/paddle_data/rec/val_list.txt]
     else
         python tools/train.py -c configs/rec/${CONFIG:-ch_ppocr_v2.0/rec_chinese_common_train_v2.0.yml} \
-            -o Global.save_model_dir=/workspace/runs/paddle_rec
+            -o Global.save_model_dir=/workspace/runs/paddle_rec \
+            Train.dataset.data_dir=/workspace/paddle_data/rec \
+            Train.dataset.label_file_list=[/workspace/paddle_data/rec/train_list.txt] \
+            Eval.dataset.data_dir=/workspace/paddle_data/rec \
+            Eval.dataset.label_file_list=[/workspace/paddle_data/rec/val_list.txt]
     fi
 fi
 } 2>&1 | tee $LOG_FILE
@@ -167,8 +202,30 @@ LOG_FILE=${LOG_FILE:-/workspace/logs/02_test.log}
 {
 echo "=== PaddleOCR Test ==="
 cd /workspace/PaddleOCR
-python tools/eval.py -c configs/${TASK:-det}/${CONFIG} \
-    -o Global.checkpoints=${CHECKPOINT}
+if [ "${TASK:-det}" = "det" ]; then
+  CONFIG_PATH=configs/det/${CONFIG:-det_r50_vd_db.yml}
+  SAVE_DIR=/workspace/runs/paddle_det
+  DATA_DIR=/workspace/paddle_data/det
+else
+  CONFIG_PATH=configs/rec/${CONFIG:-ch_ppocr_v2.0/rec_chinese_common_train_v2.0.yml}
+  SAVE_DIR=/workspace/runs/paddle_rec
+  DATA_DIR=/workspace/paddle_data/rec
+fi
+if [ -z "${CHECKPOINT:-}" ]; then
+  if [ -f "${SAVE_DIR}/best_accuracy.pdparams" ]; then
+    CHECKPOINT=${SAVE_DIR}/best_accuracy
+  elif [ -f "${SAVE_DIR}/latest.pdparams" ]; then
+    CHECKPOINT=${SAVE_DIR}/latest
+  fi
+fi
+if [ -z "${CHECKPOINT:-}" ]; then
+  echo "CHECKPOINT not found in ${SAVE_DIR}"
+  exit 1
+fi
+python tools/eval.py -c ${CONFIG_PATH} \
+    -o Global.checkpoints=${CHECKPOINT} \
+    Eval.dataset.data_dir=${DATA_DIR} \
+    Eval.dataset.label_file_list=[${DATA_DIR}/val_list.txt]
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/02_test.sh

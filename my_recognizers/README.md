@@ -192,7 +192,6 @@ docker build -f mmocr_docker -t mmocr .
 docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/datasets:/workspace/datasets \
     -v $(pwd)/work_dirs:/workspace/work_dirs \
-    -e CONFIG=configs/textrecog/crnn/crnn_nlmk_chvk_dataset.py \
     mmocr
 ```
 

@@ -208,13 +208,24 @@ pick_load_from() {
 }
 CONFIG_TO_USE=${CONFIG:-configs/mot/deepsort/deepsort_faster-rcnn_fpn_4e_mot17-private-half.py}
 LOAD_PATH=$(pick_load_from /workspace/weights/mmtracking/faster-rcnn_r50_fpn_4e_mot17-half-64ee2ed4.pth)
-CFG_ARGS=()
+CFG_ARGS=(--cfg-options)
 if [ -n "$LOAD_PATH" ]; then
     echo "load_from: $LOAD_PATH"
-    CFG_ARGS=(--cfg-options "load_from=${LOAD_PATH}")
+    CFG_ARGS+=("load_from=${LOAD_PATH}")
 else
     echo "load_from: none"
 fi
+DATA_ROOT=${MMTRACK_DATA_DIR:-/workspace/mmtracking/data/custom_mot}
+NUM_CLASSES=$(grep -cve '^[[:space:]]*$' /workspace/datasets/obj.names || true)
+if [ -z "${NUM_CLASSES}" ] || [ "${NUM_CLASSES}" -lt 1 ]; then NUM_CLASSES=1; fi
+CFG_ARGS+=(
+    "data.train.ann_file=${DATA_ROOT}/annotations/train.json"
+    "data.train.img_prefix=${DATA_ROOT}/images/train/"
+    "data.val.ann_file=${DATA_ROOT}/annotations/val.json"
+    "data.val.img_prefix=${DATA_ROOT}/images/val/"
+    "data.test.ann_file=${DATA_ROOT}/annotations/val.json"
+    "data.test.img_prefix=${DATA_ROOT}/images/val/"
+    "model.detector.roi_head.bbox_head.num_classes=${NUM_CLASSES}")
 echo "Config: $CONFIG_TO_USE"
 cd /workspace/mmtracking
 python tools/train.py ${CONFIG_TO_USE} --work-dir /workspace/work_dirs/${RUN_NAME:-mmtrack} "${CFG_ARGS[@]}"
@@ -244,7 +255,10 @@ fi
 echo "Config: ${CONFIG}"
 echo "Checkpoint: ${CHECKPOINT}"
 cd /workspace/mmtracking
-python tools/test.py ${CONFIG} ${CHECKPOINT} --eval bbox track
+DATA_ROOT=${MMTRACK_DATA_DIR:-/workspace/mmtracking/data/custom_mot}
+python tools/test.py ${CONFIG} ${CHECKPOINT} --eval bbox track --cfg-options \
+    "data.test.ann_file=${DATA_ROOT}/annotations/val.json" \
+    "data.test.img_prefix=${DATA_ROOT}/images/val/"
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/02_test.sh

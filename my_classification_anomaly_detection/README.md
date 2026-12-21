@@ -96,7 +96,7 @@ Docker:
 
 ```bash
 docker build -f patchcore_docker -t patchcore .
-docker run ... patchcore
+docker run ... -v $(pwd)/datasets:/workspace/datasets patchcore
 ```
 Когда выбирать: нужна кастомизация алгоритма.
 
@@ -126,7 +126,8 @@ docker run -it --rm --gpus all --shm-size=8g \
     -v $(pwd)/runs:/workspace/runs \
     -v $(pwd)/logs:/workspace/logs \
     -e CLASS_ID=207 \
-    biggan --class-id 207 --num-images 4
+    -e NUM_IMAGES=4 \
+    biggan
 ```
 Когда выбирать:
 

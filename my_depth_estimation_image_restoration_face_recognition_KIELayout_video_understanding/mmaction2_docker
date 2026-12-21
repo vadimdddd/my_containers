@@ -37,12 +37,28 @@ RUN rm -rf /workspace/mmaction2 && ln -s /workspace /workspace/mmaction2
 COPY <<'SHELL' /workspace/inference.sh
 #!/bin/bash
 set -e
+ensure_checkpoint() {
+  local path="$1"
+  local url="$2"
+  if [ -f "${path}" ]; then
+    return 0
+  fi
+  mkdir -p "$(dirname "${path}")"
+  echo "Checkpoint missing, downloading ${url}"
+  wget -q -O "${path}" "${url}"
+}
+
 LOG_FILE=${LOG_FILE:-/workspace/logs/inference.log}
 CONFIG=${CONFIG:-configs/recognition/videomae/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400.py}
 CHECKPOINT=${CHECKPOINT:-/workspace/weights/mmaction2/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400_20221013-860a3cd3.pth}
+ensure_checkpoint "${CHECKPOINT}" "https://download.openmmlab.com/mmaction/v1.0/recognition/videomae/vit-base-p16_videomae-k400-pre_16x4x1_kinetics-400_20221013-860a3cd3.pth"
 VIDEO=${VIDEO:-/workspace/videos/input.mp4}
 if [ ! -f "${VIDEO}" ]; then
   VIDEO=$(ls /workspace/videos/*.mp4 /workspace/videos/*.avi /workspace/videos/*.mov 2>/dev/null | head -n 1)
+fi
+if [ -z "${VIDEO}" ] || [ ! -f "${VIDEO}" ]; then
+  echo "No video in /workspace/videos. Put input.mp4 there or set VIDEO."
+  exit 1
 fi
 LABEL_MAP=${LABEL_MAP:-tools/data/kinetics/label_map_k400.txt}
 OUTPUT=${OUTPUT:-/workspace/runs/action_demo.mp4}

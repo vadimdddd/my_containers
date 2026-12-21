@@ -57,9 +57,9 @@ from mmagic.apis import MMagicInferencer
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--class-id", type=int, default=207,
+    p.add_argument("--class-id", type=int, default=int(os.environ.get("CLASS_ID", "207")),
                    help="ImageNet class id (207 = golden retriever)")
-    p.add_argument("--num-images", type=int, default=4)
+    p.add_argument("--num-images", type=int, default=int(os.environ.get("NUM_IMAGES", "4")))
     p.add_argument("--output", default="/workspace/runs/biggan_output")
     p.add_argument("--log", default="/workspace/logs/biggan.log")
     args = p.parse_args()

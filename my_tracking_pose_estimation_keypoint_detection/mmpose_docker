@@ -190,13 +190,24 @@ pick_load_from() {
 }
 CONFIG_TO_USE=${CONFIG:-configs/body/2d_kpt_sview_rgb_img/topdown_heatmap/coco/hrnet_w32_coco_256x192.py}
 LOAD_PATH=$(pick_load_from /workspace/weights/mmpose/hrnet_w32_coco_256x192-c78dce93_20200708.pth)
-CFG_ARGS=()
+CFG_ARGS=(--cfg-options)
 if [ -n "$LOAD_PATH" ]; then
     echo "load_from: $LOAD_PATH"
-    CFG_ARGS=(--cfg-options "load_from=${LOAD_PATH}")
+    CFG_ARGS+=("load_from=${LOAD_PATH}")
 else
     echo "load_from: none"
 fi
+DATA_ROOT=${MMPOSE_DATA_DIR:-/workspace/mmpose/data/custom_pose}
+CFG_ARGS+=(
+    "data.train.ann_file=${DATA_ROOT}/annotations/train.json"
+    "data.train.img_prefix=${DATA_ROOT}/images/train/"
+    "data.val.ann_file=${DATA_ROOT}/annotations/val.json"
+    "data.val.img_prefix=${DATA_ROOT}/images/val/"
+    "data.test.ann_file=${DATA_ROOT}/annotations/val.json"
+    "data.test.img_prefix=${DATA_ROOT}/images/val/"
+    "data.train.data_cfg.use_gt_bbox=True"
+    "data.val.data_cfg.use_gt_bbox=True"
+    "data.test.data_cfg.use_gt_bbox=True")
 echo "Config: $CONFIG_TO_USE"
 cd /workspace/mmpose
 python tools/train.py ${CONFIG_TO_USE} --work-dir /workspace/work_dirs/${RUN_NAME:-mmpose} "${CFG_ARGS[@]}"
@@ -210,8 +221,21 @@ set -e
 LOG_FILE=${LOG_FILE:-/workspace/logs/02_test.log}
 {
 echo "=== MMPose Test ==="
+CONFIG=${CONFIG:-configs/body/2d_kpt_sview_rgb_img/topdown_heatmap/coco/hrnet_w32_coco_256x192.py}
+WORK_DIR=/workspace/work_dirs/${RUN_NAME:-mmpose}
+if [ -z "${CHECKPOINT:-}" ]; then
+  CHECKPOINT=$(ls -1t ${WORK_DIR}/*.pth 2>/dev/null | head -n 1)
+fi
+if [ -z "${CHECKPOINT:-}" ] || [ ! -f "${CHECKPOINT}" ]; then
+  echo "CHECKPOINT not found in ${WORK_DIR}"
+  exit 1
+fi
+DATA_ROOT=${MMPOSE_DATA_DIR:-/workspace/mmpose/data/custom_pose}
 cd /workspace/mmpose
-python tools/test.py ${CONFIG} ${CHECKPOINT} --eval mAP
+python tools/test.py ${CONFIG} ${CHECKPOINT} --eval mAP --cfg-options \
+    "data.test.ann_file=${DATA_ROOT}/annotations/val.json" \
+    "data.test.img_prefix=${DATA_ROOT}/images/val/" \
+    "data.test.data_cfg.use_gt_bbox=True"
 } 2>&1 | tee $LOG_FILE
 SHELL
 RUN chmod +x /workspace/02_test.sh

@@ -36,72 +36,156 @@ RUN git clone https://github.com/yakhyo/retinaface-pytorch.git . \
     && git checkout --detach FETCH_HEAD \
     && pip install --no-cache-dir -r requirements.txt
 
-RUN mkdir -p /workspace/images /workspace/runs /workspace/logs
+RUN mkdir -p /workspace/images /workspace/runs /workspace/logs /workspace/weights/retinaface
 
 COPY <<'PYTHON' /workspace/inference.py
-"""
-RetinaFace inference: detection + 5 landmarks.
-"""
-import os, time, argparse
+"""RetinaFace inference: boxes and 5 landmarks."""
+import os
+import time
+import urllib.request
+
 import cv2
 import numpy as np
+import torch
+
+from config import get_config
+from layers import PriorBox
+from models.retinaface import RetinaFace
+from utils.box_utils import decode, decode_landmarks, nms
+
+WEIGHTS = {
+    "mobilenetv1_0.25": (
+        "/workspace/weights/retinaface/retinaface_mv1_0.25.pth",
+        "https://github.com/yakhyo/retinaface-pytorch/releases/download/v0.0.1/retinaface_mv1_0.25.pth",
+    ),
+    "mobilenetv1": (
+        "/workspace/weights/retinaface/retinaface_mv1.pth",
+        "https://github.com/yakhyo/retinaface-pytorch/releases/download/v0.0.1/retinaface_mv1.pth",
+    ),
+    "resnet34": (
+        "/workspace/weights/retinaface/retinaface_r34.pth",
+        "https://github.com/yakhyo/retinaface-pytorch/releases/download/v0.0.1/retinaface_r34.pth",
+    ),
+}
+
+
+def read_image(path):
+    image = cv2.imread(path)
+    if image is None:
+        raw = np.fromfile(path, dtype=np.uint8)
+        image = cv2.imdecode(raw, cv2.IMREAD_COLOR)
+    return image
+
+
+def ensure_weights(path, url):
+    if os.path.isfile(path):
+        return path
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    print("Downloading", url)
+    urllib.request.urlretrieve(url, path)
+    return path
+
+
+def collect_images(path):
+    if os.path.isdir(path):
+        names = []
+        for name in sorted(os.listdir(path)):
+            if name.lower().endswith((".jpg", ".jpeg", ".png", ".bmp", ".webp")):
+                names.append(os.path.join(path, name))
+        return names
+    return [path]
+
+
+def detect(model, cfg, image, device, conf_threshold, nms_threshold):
+    rgb_mean = (104, 117, 123)
+    height, width = image.shape[:2]
+    tensor = np.float32(image)
+    tensor -= rgb_mean
+    tensor = tensor.transpose(2, 0, 1)
+    tensor = torch.from_numpy(tensor).unsqueeze(0).to(device)
+    loc, conf, landmarks = model(tensor)
+    loc = loc.squeeze(0)
+    conf = conf.squeeze(0)
+    landmarks = landmarks.squeeze(0)
+    priors = PriorBox(cfg, image_size=(height, width)).generate_anchors().to(device)
+    boxes = decode(loc, priors, cfg["variance"])
+    landmarks = decode_landmarks(landmarks, priors, cfg["variance"])
+    boxes = (boxes * torch.tensor([width, height] * 2, device=device)).cpu().numpy()
+    landmarks = (landmarks * torch.tensor([width, height] * 5, device=device)).cpu().numpy()
+    scores = conf.cpu().numpy()[:, 1]
+    keep = scores > conf_threshold
+    boxes, landmarks, scores = boxes[keep], landmarks[keep], scores[keep]
+    order = scores.argsort()[::-1][:5000]
+    boxes, landmarks, scores = boxes[order], landmarks[order], scores[order]
+    if len(scores) == 0:
+        return np.zeros((0, 5), dtype=np.float32), np.zeros((0, 10), dtype=np.float32)
+    detections = np.hstack((boxes, scores[:, np.newaxis])).astype(np.float32, copy=False)
+    selected = nms(detections, nms_threshold)
+    if len(selected) == 0:
+        return np.zeros((0, 5), dtype=np.float32), np.zeros((0, 10), dtype=np.float32)
+    return detections[selected], landmarks[selected]
+
+
+def draw(image, detections, landmarks, vis_threshold):
+    for det, mark in zip(detections, landmarks):
+        if det[4] < vis_threshold:
+            continue
+        x1, y1, x2, y2 = det[:4].astype(int)
+        cv2.rectangle(image, (x1, y1), (x2, y2), (0, 255, 0), 2)
+        for index in range(5):
+            point = (int(mark[index * 2]), int(mark[index * 2 + 1]))
+            cv2.circle(image, point, 2, (0, 0, 255), -1)
+    return image
+
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--input", default=os.environ.get("INPUT", "/workspace/images"))
-    p.add_argument("--output", default="/workspace/runs/retinaface")
-    p.add_argument("--log", default="/workspace/logs/retinaface.log")
-    args = p.parse_args()
+    input_path = os.environ.get("INPUT", "/workspace/images")
+    output_dir = os.environ.get("OUTPUT", "/workspace/runs/retinaface")
+    log_path = os.environ.get("LOG", "/workspace/logs/retinaface.log")
+    network = os.environ.get("NETWORK", "mobilenetv1_0.25")
+    conf_threshold = float(os.environ.get("CONF", "0.6"))
+    if network not in WEIGHTS:
+        raise SystemExit("Unknown NETWORK=%s. Use mobilenetv1_0.25, mobilenetv1, or resnet34." % network)
 
-    os.makedirs(args.output, exist_ok=True)
+    os.makedirs(output_dir, exist_ok=True)
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    images = collect_images(input_path)
+    if not images:
+        raise SystemExit("No images in %s" % input_path)
 
-    with open(args.log, "a") as f:
-        f.write(f"=== RetinaFace Inference ===\nTimestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
-
-    # Загрузка модели (см. docs репозитория yakhyo/retinaface-pytorch)
-    # Здесь упрощённый вариант — используем OpenCV DNN или PyTorch weights
-    from models.retinaface import RetinaFace
-    import torch
-
-    model = RetinaFace()
+    cfg = get_config(network)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    weight_path, weight_url = WEIGHTS[network]
+    ensure_weights(weight_path, weight_url)
+    model = RetinaFace(cfg=cfg)
+    state = torch.load(weight_path, map_location=device, weights_only=True)
+    model.load_state_dict(state)
+    model.to(device)
     model.eval()
-    if torch.cuda.is_available():
-        model = model.cuda()
 
-    if os.path.isdir(args.input):
-        images = sorted([os.path.join(args.input, f)
-                         for f in os.listdir(args.input)
-                         if f.endswith(('.jpg', '.jpeg', '.png'))])
-    else:
-        images = [args.input]
+    with open(log_path, "a") as handle:
+        handle.write("=== RetinaFace Inference ===\n")
+        handle.write("Timestamp: %s\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+        handle.write("Network: %s\nWeights: %s\n" % (network, weight_path))
 
-    for img_path in images:
-        base = os.path.splitext(os.path.basename(img_path))[0]
-        img = cv2.imread(img_path)
-        if img is None:
-            continue
+    with torch.no_grad():
+        for image_path in images:
+            image = read_image(image_path)
+            if image is None:
+                print("Skip unreadable image:", image_path)
+                continue
+            t0 = time.perf_counter()
+            detections, landmarks = detect(model, cfg, image, device, conf_threshold, 0.4)
+            latency = (time.perf_counter() - t0) * 1000
+            draw(image, detections, landmarks, conf_threshold)
+            base = os.path.splitext(os.path.basename(image_path))[0]
+            out_path = os.path.join(output_dir, base + "_retinaface.jpg")
+            cv2.imwrite(out_path, image)
+            line = "%s: %s faces, %.2f ms" % (base, len(detections), latency)
+            print(line)
+            with open(log_path, "a") as handle:
+                handle.write(line + "\n")
 
-        img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-        img_tensor = torch.from_numpy(img_rgb).permute(2, 0, 1).float().unsqueeze(0)
-        if torch.cuda.is_available():
-            img_tensor = img_tensor.cuda()
-
-        t0 = time.perf_counter()
-        with torch.no_grad():
-            detections = model(img_tensor)
-        latency = (time.perf_counter() - t0) * 1000
-
-        # Рисуем
-        if detections is not None:
-            for det in detections[0]:
-                x1, y1, x2, y2 = det[:4].cpu().numpy().astype(int)
-                cv2.rectangle(img, (x1, y1), (x2, y2), (0, 255, 0), 2)
-
-        out_path = os.path.join(args.output, base + "_retinaface.jpg")
-        cv2.imwrite(out_path, img)
-
-        with open(args.log, "a") as f:
-            f.write(f"{base}: {latency:.2f} ms\n")
 
 if __name__ == "__main__":
     main()

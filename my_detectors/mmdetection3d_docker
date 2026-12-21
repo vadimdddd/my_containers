@@ -152,6 +152,15 @@ set -e
 LOG_FILE=${LOG_FILE:-/workspace/logs/02_test.log}
 {
 echo "=== MMDetection3D Test ==="
+CONFIG=${CONFIG:-configs/pointpillars/hv_pointpillars_secfpn_6x8_160e_kitti-3d-3class.py}
+WORK_DIR=/workspace/work_dirs/${RUN_NAME:-mmdet3d}
+if [ -z "${CHECKPOINT:-}" ]; then
+  CHECKPOINT=$(ls -1t ${WORK_DIR}/*.pth 2>/dev/null | head -n 1)
+fi
+if [ -z "${CHECKPOINT:-}" ] || [ ! -f "${CHECKPOINT}" ]; then
+  echo "CHECKPOINT not found in ${WORK_DIR}"
+  exit 1
+fi
 cd /workspace/mmdetection3d
 python tools/test.py ${CONFIG} ${CHECKPOINT} --eval bbox
 } 2>&1 | tee $LOG_FILE

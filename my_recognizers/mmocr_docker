@@ -63,64 +63,126 @@ RUN mkdir -p /workspace/datasets /workspace/runs /workspace/logs /workspace/logs
 #   LabelMe JSON > MMOCR формат (детекция + распознавание)
 # =============================================================================
 COPY <<'PYTHON' /workspace/00_convert.py
-"""
-LabelMe JSON > MMOCR формат.
+"""LabelMe text boxes to MMOCR recognition crops and detection copies."""
+import glob
+import json
+import os
+import shutil
 
-Для детекции: images + labelme-json или icdar txt.
-Для распознавания: crop-изображения + аннотации.
-"""
-import os, sys, glob, json, shutil
 import cv2
 import numpy as np
 
 DATASETS_DIR = os.environ.get("DATASETS_DIR", "/workspace/datasets")
 OUT_DIR = os.environ.get("MMOCR_DATA_DIR", "/workspace/mmocr_data")
 
+
 def main():
     det_dir = os.path.join(OUT_DIR, "det")
     rec_dir = os.path.join(OUT_DIR, "rec")
+    crop_dir = os.path.join(rec_dir, "images")
     os.makedirs(os.path.join(det_dir, "images"), exist_ok=True)
     os.makedirs(os.path.join(det_dir, "annotations"), exist_ok=True)
-    os.makedirs(os.path.join(rec_dir, "images"), exist_ok=True)
+    os.makedirs(crop_dir, exist_ok=True)
 
     json_files = []
     for dp, dn, fn in os.walk(DATASETS_DIR):
-        if any(f.endswith('.json') for f in fn):
-            json_files.extend(sorted(glob.glob(os.path.join(dp, '*.json'))))
+        json_files.extend(sorted(glob.glob(os.path.join(dp, "*.json"))))
 
-    with open("/workspace/logs/00_convert.log", "a") as log:
-        log.write(f"Found {len(json_files)} JSON files\n")
-
+    lines = []
+    crop_id = 0
     for fname in json_files:
         base = os.path.splitext(os.path.basename(fname))[0]
         src_dir = os.path.dirname(fname)
-        jpeg_in = os.path.join(src_dir, base + '.jpg')
-        jpeg_out = os.path.join(det_dir, "images", base + '.jpg')
-        if os.path.exists(jpeg_in):
-            shutil.copy2(jpeg_in, jpeg_out)
-
-        img = cv2.imread(jpeg_out)
-        if img is None:
+        jpeg_in = os.path.join(src_dir, base + ".jpg")
+        if not os.path.exists(jpeg_in):
             continue
-        h, w = img.shape[:2]
+        shutil.copy2(jpeg_in, os.path.join(det_dir, "images", base + ".jpg"))
+        shutil.copy2(fname, os.path.join(det_dir, "annotations", base + ".json"))
+        image = cv2.imread(jpeg_in)
+        if image is None:
+            raw = np.fromfile(jpeg_in, dtype=np.uint8)
+            image = cv2.imdecode(raw, cv2.IMREAD_COLOR)
+        if image is None:
+            continue
+        height, width = image.shape[:2]
+        with open(fname, encoding="utf-8") as handle:
+            data = json.load(handle)
+        for shape in data.get("shapes", []):
+            text = str(shape.get("label", "")).strip().replace("\t", " ").replace("\n", " ")
+            pts = np.array(shape.get("points") or [], dtype=np.float32)
+            if not text or len(pts) == 0:
+                continue
+            x1 = max(0, int(np.min(pts[:, 0])))
+            y1 = max(0, int(np.min(pts[:, 1])))
+            x2 = min(width, int(np.max(pts[:, 0])))
+            y2 = min(height, int(np.max(pts[:, 1])))
+            if x2 <= x1 or y2 <= y1:
+                continue
+            crop_name = "crop_%06d.jpg" % crop_id
+            cv2.imwrite(os.path.join(crop_dir, crop_name), image[y1:y2, x1:x2])
+            lines.append("%s\t%s" % (crop_name, text))
+            crop_id += 1
 
-        with open(fname, encoding='utf-8') as f:
-            data = json.load(f)
+    if not lines:
+        raise SystemExit("No text crops found in %s" % DATASETS_DIR)
+    split = max(1, int(len(lines) * 0.8))
+    train_lines = lines[:split]
+    val_lines = lines[split:] or lines[:1]
+    with open(os.path.join(rec_dir, "train_label.txt"), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(train_lines) + "\n")
+    with open(os.path.join(rec_dir, "val_label.txt"), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(val_lines) + "\n")
+    print("[OK] recognition crops: %s train, %s val" % (len(train_lines), len(val_lines)))
 
-        # Для детекции: MMOCR принимает labelme JSON
-        # Копируем JSON в annotations
-        shutil.copy2(fname, os.path.join(det_dir, "annotations", base + '.json'))
 
-    print(f"[OK] Detection data: {det_dir}")
-    print(f"[OK] Recognition data: {rec_dir}")
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
 PYTHON
 
 # =============================================================================
 # СТАДИЯ 1: ТРЕНИРОВКА
 # =============================================================================
+COPY <<'PYTHON' /workspace/write_mmocr_config.py
+from pathlib import Path
+
+text = """
+_base_ = [
+ '../../_base_/default_runtime.py',
+ '../../_base_/recog_pipelines/crnn_pipeline.py',
+ '../../_base_/schedules/schedule_adadelta_5e.py'
+]
+label_convertor = dict(type='CTCConvertor', dict_type='DICT90', with_unknown=True, lower=False)
+model = dict(
+ type='CRNNNet',
+ preprocessor=None,
+ backbone=dict(type='VeryDeepVgg', leaky_relu=False, input_channels=1),
+ encoder=None,
+ decoder=dict(type='CRNNDecoder', in_channels=512, rnn_flag=True),
+ loss=dict(type='CTCLoss'),
+ label_convertor=label_convertor,
+ pretrained=None)
+img_prefix = '/workspace/mmocr_data/rec/images'
+loader = dict(
+ type='AnnFileLoader', repeat=1, file_format='txt', file_storage_backend='disk',
+ parser=dict(type='LineStrParser', keys=['filename', 'text'], keys_idx=[0, 1], separator='\\t'))
+train_list = [dict(type='OCRDataset', img_prefix=img_prefix, ann_file='/workspace/mmocr_data/rec/train_label.txt', loader=loader, pipeline=None, test_mode=False)]
+test_list = [dict(type='OCRDataset', img_prefix=img_prefix, ann_file='/workspace/mmocr_data/rec/val_label.txt', loader=loader, pipeline=None, test_mode=True)]
+train_pipeline = {{_base_.train_pipeline}}
+test_pipeline = {{_base_.test_pipeline}}
+data = dict(
+ samples_per_gpu=32, workers_per_gpu=2,
+ val_dataloader=dict(samples_per_gpu=1),
+ test_dataloader=dict(samples_per_gpu=1),
+ train=dict(type='UniformConcatDataset', datasets=train_list, pipeline=train_pipeline),
+ val=dict(type='UniformConcatDataset', datasets=test_list, pipeline=test_pipeline),
+ test=dict(type='UniformConcatDataset', datasets=test_list, pipeline=test_pipeline))
+evaluation = dict(interval=1, metric='acc')
+"""
+path = Path("/workspace/configs/textrecog/crnn/crnn_custom.py")
+path.write_text(text, encoding="utf-8")
+print(path)
+PYTHON
+
 COPY <<'SHELL' /workspace/01_train.sh
 #!/bin/bash
 set -e
@@ -141,8 +203,16 @@ pick_load_from() {
     printf '%s' "$default_file"
   fi
 }
-CONFIG_TO_USE=${CONFIG:-configs/textrecog/crnn/crnn_academic_dataset.py}
-LOAD_PATH=$(pick_load_from /workspace/weights/mmocr/crnn_academic-a723a1c5.pth)
+if [ -z "${CONFIG:-}" ]; then
+  python /workspace/write_mmocr_config.py
+  CONFIG=configs/textrecog/crnn/crnn_custom.py
+fi
+CONFIG_TO_USE=${CONFIG}
+if [ "${CONFIG_TO_USE}" = "configs/textrecog/crnn/crnn_custom.py" ] && [ -z "${LOAD_FROM:-}" ]; then
+  LOAD_PATH=""
+else
+  LOAD_PATH=$(pick_load_from /workspace/weights/mmocr/crnn_academic-a723a1c5.pth)
+fi
 CFG_ARGS=()
 if [ -n "$LOAD_PATH" ]; then
     echo "load_from: $LOAD_PATH"
@@ -166,6 +236,15 @@ set -e
 LOG_FILE=${LOG_FILE:-/workspace/logs/02_test.log}
 {
 echo "=== MMOCR Test ==="
+CONFIG=${CONFIG:-configs/textrecog/crnn/crnn_custom.py}
+WORK_DIR=/workspace/work_dirs/${RUN_NAME:-crnn}
+if [ -z "${CHECKPOINT:-}" ]; then
+  CHECKPOINT=$(ls -1t ${WORK_DIR}/*.pth 2>/dev/null | head -n 1)
+fi
+if [ -z "${CHECKPOINT:-}" ] || [ ! -f "${CHECKPOINT}" ]; then
+  echo "CHECKPOINT not found in ${WORK_DIR}"
+  exit 1
+fi
 python tools/test.py ${CONFIG} ${CHECKPOINT} --eval acc --gpu-id 0
 } 2>&1 | tee $LOG_FILE
 SHELL
